@@ -2,6 +2,7 @@ import { DemoApi } from './demo';
 import { settings } from './settings.svelte';
 import { makeServerConfig, Subsonic } from './subsonic';
 import { useSimulatedEngine } from './tauri';
+import { setFullscreen } from './window';
 import type { MusicApi, Playlist } from './types';
 
 export type Route =
@@ -42,6 +43,8 @@ class App {
 	nowPlaying = $state(false);
 	soundOpen = $state(false);
 	mini = $state(false);
+	/** The full-screen player covers the whole screen (no sidebar, title bar or taskbar). */
+	fullscreen = $state(false);
 	toasts = $state<Toast[]>([]);
 	playlists = $state<Playlist[]>([]);
 	/** Bumped whenever playlist contents may have changed, so open playlist views reload. */
@@ -74,6 +77,15 @@ class App {
 		this.history = [...this.history.slice(0, this.cursor + (replace ? 0 : 1)), route];
 		this.cursor = this.history.length - 1;
 		this.nowPlaying = false;
+	}
+
+	/** Enter or leave true full screen. Entering opens the full-screen player. */
+	async setFullscreen(on: boolean) {
+		if (on === this.fullscreen) return;
+		if (on) this.nowPlaying = true;
+		this.fullscreen = on;
+		const actual = await setFullscreen(on).catch(() => false);
+		if (on && !actual) this.fullscreen = false;
 	}
 
 	back() {

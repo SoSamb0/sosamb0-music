@@ -54,6 +54,18 @@
 	const cover = $derived(app.api?.coverUrl(song?.coverArt, 300) ?? '');
 	const look = $derived(settings.data.look);
 	const backdrop = $derived(look.appBackdrop ? cover : '');
+	// The full-screen player can take the sidebar's place; in true full screen the title bar goes too.
+	const noSidebar = $derived(app.nowPlaying && (app.fullscreen || !look.npSidebar));
+
+	// Closing the player (or the mini player) leaves true full screen.
+	$effect(() => {
+		if (app.fullscreen && (!app.nowPlaying || app.mini)) untrack(() => app.setFullscreen(false));
+	});
+
+	// The browser preview can leave full screen on its own (its Esc key).
+	function onFullscreenChange() {
+		if (!document.fullscreenElement && app.fullscreen) app.fullscreen = false;
+	}
 
 	onMount(() => {
 		app.restore();
@@ -113,6 +125,16 @@
 			titlebar?.focusSearch();
 			return;
 		}
+		if (e.key === 'F11' && !isMobile) {
+			e.preventDefault();
+			app.setFullscreen(!app.fullscreen);
+			return;
+		}
+		if (e.key === 'Escape' && app.fullscreen) {
+			e.preventDefault();
+			app.setFullscreen(false);
+			return;
+		}
 		if (typing) return;
 		const key = e.key.toLowerCase();
 		const ctrl = e.ctrlKey || e.metaKey;
@@ -169,6 +191,7 @@
 {/snippet}
 
 <svelte:window onkeydown={onKey} onmouseup={onMouse} oncontextmenu={(e) => e.preventDefault()} />
+<svelte:document onfullscreenchange={onFullscreenChange} />
 
 {#if !app.api}
 	<Login />
@@ -190,15 +213,15 @@
 	{#if backdrop}<img class="backdrop" src={backdrop} alt="" />{/if}
 	<MiniPlayer />
 {:else}
-	<div class="app">
+	<div class="app" class:no-sidebar={noSidebar}>
 		{#if backdrop}
 			{#key backdrop}<img class="backdrop" src={backdrop} alt="" style:--strength={look.backdropStrength} />{/key}
 		{/if}
 		<div class="shade"></div>
 
-		<Sidebar />
+		{#if !noSidebar}<Sidebar />{/if}
 		<div class="center">
-			<Titlebar bind:this={titlebar} />
+			{#if !app.fullscreen}<Titlebar bind:this={titlebar} />{/if}
 			<div class="stage">
 				<main bind:this={scroller}>
 					{@render views()}
@@ -230,6 +253,10 @@
 		grid-template-rows: minmax(0, 1fr) auto;
 		height: 100vh;
 		isolation: isolate;
+	}
+
+	.app.no-sidebar {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
 	.backdrop {

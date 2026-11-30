@@ -62,7 +62,31 @@
 	{/if}
 
 	<button class="icon-btn close" onclick={() => (app.nowPlaying = false)} aria-label="Свернуть"><Icon name="down" size={22} /></button>
-	<button class="icon-btn viz-btn" class:on={vizOn} onclick={vizMenu} aria-label="Визуализатор" title="Визуализатор"><Icon name="wave" size={20} /></button>
+	<div class="tools">
+		{#if !app.fullscreen}
+			<button
+				class="icon-btn"
+				class:on={!look.npSidebar}
+				onclick={() => {
+					settings.data.look.npSidebar = !look.npSidebar;
+					settings.save();
+				}}
+				aria-label={look.npSidebar ? 'Скрыть боковую панель' : 'Показать боковую панель'}
+				title={look.npSidebar ? 'Скрыть боковую панель' : 'Показать боковую панель'}
+			>
+				<Icon name="sidebar" size={19} />
+			</button>
+		{/if}
+		<button class="icon-btn" class:on={vizOn} onclick={vizMenu} aria-label="Визуализатор" title="Визуализатор"><Icon name="wave" size={20} /></button>
+		<button
+			class="icon-btn"
+			onclick={() => app.setFullscreen(!app.fullscreen)}
+			aria-label={app.fullscreen ? 'Выйти из полноэкранного режима' : 'Во весь экран'}
+			title={app.fullscreen ? 'Выйти из полноэкранного режима (Esc)' : 'Во весь экран (F11)'}
+		>
+			<Icon name={app.fullscreen ? 'shrink' : 'expand'} size={19} />
+		</button>
+	</div>
 	{#if song}
 		<div class="left">
 			<div class="art"><Disc id={song.coverArt} size={800} eager /></div>
@@ -312,11 +336,13 @@
 		pointer-events: none;
 	}
 
-	.viz-btn {
+	.tools {
 		position: absolute;
 		top: 14px;
 		right: 18px;
 		z-index: 2;
+		display: flex;
+		gap: 4px;
 	}
 
 	@media (max-width: 900px) {

@@ -30,6 +30,26 @@ export async function showWindow() {
 	await w.setFocus();
 }
 
+/**
+ * Cover the whole screen, Windows taskbar included, or go back to the normal window.
+ * Outside Tauri (the browser preview) the page's own fullscreen is used. Returns the new state.
+ */
+export async function setFullscreen(on: boolean): Promise<boolean> {
+	const w = win();
+	if (w) {
+		await w.setFullscreen(on);
+		return on;
+	}
+	if (inTauri) return false;
+	try {
+		if (on) await document.documentElement.requestFullscreen();
+		else if (document.fullscreenElement) await document.exitFullscreen();
+		return on;
+	} catch {
+		return false;
+	}
+}
+
 /** Interface scale (browser-style zoom, so all layout maths stays correct). */
 export async function setZoom(scale: number) {
 	if (!inTauri || isMobile) return;

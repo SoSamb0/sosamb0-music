@@ -73,6 +73,8 @@ export interface Look {
 	/** Blur of the cover behind the full player, in px (0 = sharp). */
 	npBlur: number;
 	npLyrics: boolean;
+	/** Keep the sidebar next to the full-screen player. */
+	npSidebar: boolean;
 	lyricsSize: 's' | 'm' | 'l';
 	lyricsAlign: 'left' | 'center';
 	scale: number;
@@ -201,6 +203,7 @@ function defaults(): Persisted {
 			npStrength: 0.7,
 			npBlur: 60,
 			npLyrics: true,
+			npSidebar: true,
 			lyricsSize: 'm',
 			lyricsAlign: 'left',
 			scale: 1,
