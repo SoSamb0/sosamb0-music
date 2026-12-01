@@ -145,7 +145,11 @@ fn store(shared: &Shared, req: &TrackReq, emit: &impl Fn(OfflineEvent)) -> Resul
     }
     let result = download(req, &part, emit);
     match result {
-        Ok(()) => fs::rename(&part, &dest).map_err(|e| e.to_string()),
+        Ok(()) => {
+            fs::rename(&part, &dest).map_err(|e| e.to_string())?;
+            crate::audio::loudness::request(&req.cache_key, &dest, &req.suffix);
+            Ok(())
+        }
         Err(e) => {
             let _ = fs::remove_file(&part);
             Err(e)

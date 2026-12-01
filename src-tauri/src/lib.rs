@@ -210,6 +210,7 @@ pub fn run() {
             #[cfg(target_os = "android")]
             android_media::init(app.handle());
             let cache_dir = app.path().app_cache_dir()?.join("stream");
+            audio::loudness::init(app.path().app_data_dir()?.join("loudness"));
             let handle = app.handle().clone();
             let engine = Engine::spawn(cache_dir.clone(), move |event| {
                 let _ = handle.emit("player", event);

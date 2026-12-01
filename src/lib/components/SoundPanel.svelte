@@ -410,6 +410,14 @@
 							oninput={(e) => { options.replayGainPreampDb = +e.currentTarget.value; settings.pushOptions(); }} />
 						<span class="tnum num">{options.replayGainPreampDb > 0 ? '+' : ''}{options.replayGainPreampDb.toFixed(1)} дБ</span>
 					</label>
+					<div class="toggle">
+						<div>
+							<div class="strong">Измерять громкость сам</div>
+							<div class="hint">Для треков без тегов ReplayGain плеер сам измеряет громкость по EBU R128, когда файл целиком скачан, и выравнивает её со следующего раза.</div>
+						</div>
+						<button class="switch" role="switch" aria-checked={options.autoLoudness} aria-label="Измерять громкость сам"
+							onclick={() => { options.autoLoudness = !options.autoLoudness; settings.pushOptions(); }}></button>
+					</div>
 				{/if}
 				<label class="slider">
 					<span>Кроссфейд</span>

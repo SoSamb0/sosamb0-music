@@ -104,6 +104,8 @@ interface Persisted {
 		replayGainPreampDb: number;
 		preventClipping: boolean;
 		cacheLimitMb: number;
+		/** Tracks without ReplayGain tags: use loudness measured by the player (EBU R128). */
+		autoLoudness: boolean;
 	};
 	dsp: DspConfig;
 	eqPreset: string;
@@ -173,7 +175,7 @@ function defaults(): Persisted {
 		demo: false,
 		volume: 1,
 		output: { deviceId: null, exclusive: false },
-		options: { crossfadeSecs: 0, replayGain: 'off', replayGainPreampDb: 0, preventClipping: true, cacheLimitMb: 2048 },
+		options: { crossfadeSecs: 0, replayGain: 'off', replayGainPreampDb: 0, preventClipping: true, cacheLimitMb: 2048, autoLoudness: true },
 		dsp: {
 			enabled: false,
 			preampDb: 0,

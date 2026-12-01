@@ -308,7 +308,9 @@ impl Engine {
             Command::SetOptions(opts) => {
                 let gain_changed = opts.replay_gain != self.opts.replay_gain
                     || opts.replay_gain_preamp_db != self.opts.replay_gain_preamp_db
-                    || opts.prevent_clipping != self.opts.prevent_clipping;
+                    || opts.prevent_clipping != self.opts.prevent_clipping
+                    || opts.auto_loudness != self.opts.auto_loudness;
+                super::loudness::set_enabled(opts.auto_loudness && opts.replay_gain != ReplayGainMode::Off);
                 self.opts = opts;
                 if gain_changed {
                     if let Some(deck) = &mut self.cur {
@@ -891,8 +893,15 @@ fn replay_gain(opts: &Options, req: &TrackReq) -> f64 {
         ReplayGainMode::Track => (rg.track_gain.or(rg.album_gain), rg.track_peak.or(rg.album_peak)),
         ReplayGainMode::Album => (rg.album_gain.or(rg.track_gain), rg.album_peak.or(rg.track_peak)),
     };
-    // Untagged files are left alone rather than guessed at.
-    let Some(gain_db) = gain_db else { return 1.0 };
+    // Untagged files: the loudness the player measured itself, if allowed; otherwise left alone.
+    let (gain_db, peak) = match gain_db {
+        Some(g) => (g, peak),
+        None if opts.auto_loudness => match super::loudness::get(&req.cache_key) {
+            Some(m) => (m.gain_db(), Some(m.peak)),
+            None => return 1.0,
+        },
+        None => return 1.0,
+    };
     let mut gain = 10f64.powf((gain_db + opts.replay_gain_preamp_db) / 20.0);
     if opts.prevent_clipping {
         if let Some(peak) = peak.filter(|p| *p > 0.0) {

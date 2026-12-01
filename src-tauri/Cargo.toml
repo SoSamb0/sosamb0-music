@@ -32,6 +32,7 @@ ureq = "3.5.2"
 crossbeam-channel = "0.5.17"
 parking_lot = "0.13.0"
 sha2 = "0.10"
+ebur128 = "0.1.11"
 
 # Desktop only: tray, system media keys, global hotkeys, one running copy.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

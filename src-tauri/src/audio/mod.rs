@@ -24,6 +24,7 @@ pub mod engine;
 pub mod output;
 #[cfg(target_os = "android")]
 pub mod output_android;
+pub mod loudness;
 pub mod prefetch;
 pub mod resampler;
 pub mod source;
@@ -87,6 +88,8 @@ pub struct Options {
     pub prevent_clipping: bool,
     /// Maximum size of the on-disk stream cache, in megabytes.
     pub cache_limit_mb: u64,
+    /// Tracks without ReplayGain tags use loudness the player measured itself (EBU R128).
+    pub auto_loudness: bool,
 }
 
 impl Default for Options {
@@ -97,6 +100,7 @@ impl Default for Options {
             replay_gain_preamp_db: 0.0,
             prevent_clipping: true,
             cache_limit_mb: 2048,
+            auto_loudness: false,
         }
     }
 }

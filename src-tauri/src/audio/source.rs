@@ -278,11 +278,13 @@ fn join(map: &HashMap<String, Inflight>, key: &str, reader: bool, keep: bool) ->
 pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, keep: bool) -> Result<Fetch, String> {
     // A track downloaded for offline listening never needs the network or the cache.
     if let Some(path) = crate::offline::find(&req.cache_key, &req.suffix) {
+        super::loudness::request(&req.cache_key, &path, &req.suffix);
         return Ok(Fetch::Cached(path));
     }
     let final_path = cached_path(cache_dir, req);
     let key = req.cache_key.clone();
     if let Some(path) = final_path.as_ref().filter(|p| p.is_file()) {
+        super::loudness::request(&key, path, &req.suffix);
         return Ok(Fetch::Cached(path.clone()));
     }
     if !key.is_empty() {
@@ -342,6 +344,7 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
 
     let pump = progress.clone();
     let cache_dir = cache_dir.to_path_buf();
+    let suffix = req.suffix.clone();
     let spawned = std::thread::Builder::new().name("lumen-download".into()).spawn(move || {
         let mut input = body.into_reader();
         let mut buf = vec![0u8; 64 * 1024];
@@ -388,6 +391,9 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
         }
         if stored {
             trim_cache(&cache_dir, cache_limit);
+            if let Some(dest) = &final_path {
+                super::loudness::request(&key, dest, &suffix);
+            }
         }
         pump.notify();
     });
