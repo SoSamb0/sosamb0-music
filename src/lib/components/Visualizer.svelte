@@ -19,11 +19,27 @@
 	const level = [0, 0];
 	const needle = [0, 0];
 
+	// Drawing allocates nothing per frame: gradients are made once per size and colour, paths are
+	// built on the context, and transparency goes through globalAlpha rather than new colour strings.
+	// (Objects made every frame — gradients, Path2D — pile up in the browser engine's own heap,
+	// which is collected far less often than JavaScript's: hundreds of MB within minutes.)
+	let accent = '139 124 246';
+	const gradients = new Map<string, CanvasGradient>();
+
+	function gradient(key: string, make: () => CanvasGradient): CanvasGradient {
+		let g = gradients.get(key);
+		if (!g) {
+			if (gradients.size > 8) gradients.clear();
+			g = make();
+			gradients.set(key, g);
+		}
+		return g;
+	}
+
 	onMount(() => {
 		const release = useVisualizer();
 		const ctx = canvas!.getContext('2d')!;
 		let raf = 0;
-		let accent = '139 124 246';
 		let lastAccent = 0;
 		let last = performance.now();
 
@@ -32,7 +48,9 @@
 			const dt = Math.min(0.1, (now - last) / 1000);
 			last = now;
 			if (now - lastAccent > 500) {
-				accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || accent;
+				const next = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb').trim() || accent;
+				if (next !== accent) gradients.clear();
+				accent = next;
 				lastAccent = now;
 			}
 
@@ -42,8 +60,10 @@
 			if (canvas!.width !== Math.round(w * dpr) || canvas!.height !== Math.round(h * dpr)) {
 				canvas!.width = Math.round(w * dpr);
 				canvas!.height = Math.round(h * dpr);
+				gradients.clear();
 			}
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.globalAlpha = 1;
 			ctx.clearRect(0, 0, w, h);
 
 			// Follow the engine; let everything fall back to rest when playback stops.
@@ -85,9 +105,12 @@
 		const gap = Math.max(2, w / BANDS / 4);
 		const bw = (w - gap * (BANDS - 1)) / BANDS;
 		const base = h * 0.78;
-		const grad = ctx.createLinearGradient(0, base, 0, 0);
-		grad.addColorStop(0, col(0.55));
-		grad.addColorStop(1, col(1));
+		const grad = gradient(`bars|${base}|${accent}`, () => {
+			const g = ctx.createLinearGradient(0, base, 0, 0);
+			g.addColorStop(0, col(0.55));
+			g.addColorStop(1, col(1));
+			return g;
+		});
 		for (let i = 0; i < BANDS; i++) {
 			const x = i * (bw + gap);
 			const bh = Math.max(2, shown[i] * base * 0.95);
@@ -105,22 +128,23 @@
 	function drawWave(ctx: CanvasRenderingContext2D, w: number, h: number, col: Col) {
 		const mid = h / 2;
 		const amp = h * 0.42;
-		const path = new Path2D();
+		ctx.beginPath();
 		for (let i = 0; i < wave.length; i++) {
 			const x = (i / (wave.length - 1)) * w;
 			const y = mid - wave[i] * amp;
-			if (i === 0) path.moveTo(x, y);
+			if (i === 0) ctx.moveTo(x, y);
 			else {
 				const px = ((i - 0.5) / (wave.length - 1)) * w;
-				path.quadraticCurveTo(px, mid - wave[i - 1] * amp, x, y);
+				ctx.quadraticCurveTo(px, mid - wave[i - 1] * amp, x, y);
 			}
 		}
-		ctx.lineWidth = 6;
-		ctx.strokeStyle = col(0.18);
-		ctx.stroke(path);
-		ctx.lineWidth = 2.5;
 		ctx.strokeStyle = col(1);
-		ctx.stroke(path);
+		ctx.lineWidth = 6;
+		ctx.globalAlpha = 0.18;
+		ctx.stroke();
+		ctx.lineWidth = 2.5;
+		ctx.globalAlpha = 1;
+		ctx.stroke();
 	}
 
 	function drawRing(ctx: CanvasRenderingContext2D, w: number, h: number, col: Col) {
@@ -137,16 +161,18 @@
 		ctx.lineCap = 'round';
 		ctx.lineWidth = Math.max(2, (Math.PI * 2 * r) / (BANDS * 2) - 3);
 		// Mirror the spectrum so the ring is symmetric left/right.
+		ctx.strokeStyle = col(1);
 		for (let k = 0; k < BANDS * 2; k++) {
 			const i = k < BANDS ? k : BANDS * 2 - 1 - k;
 			const a = (k / (BANDS * 2)) * Math.PI * 2 - Math.PI / 2;
 			const l = 4 + shown[i] * len;
-			ctx.strokeStyle = col(0.45 + shown[i] * 0.55);
+			ctx.globalAlpha = 0.45 + shown[i] * 0.55;
 			ctx.beginPath();
 			ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
 			ctx.lineTo(cx + Math.cos(a) * (r + l), cy + Math.sin(a) * (r + l));
 			ctx.stroke();
 		}
+		ctx.globalAlpha = 1;
 	}
 
 	function drawVu(ctx: CanvasRenderingContext2D, w: number, h: number, col: Col) {
@@ -216,15 +242,23 @@
 			{ e: avg(24, 48), x: 0.55, y: 0.72, r: 0.28 }
 		];
 		const t = performance.now() / 1000;
+		// One unit-radius gradient, placed and sized with the transform.
+		ctx.fillStyle = gradient(`glow|${accent}`, () => {
+			const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+			g.addColorStop(0, col(1));
+			g.addColorStop(1, col(0));
+			return g;
+		});
 		for (const [k, b] of blobs.entries()) {
 			const x = (b.x + Math.sin(t * 0.3 + k) * 0.04) * w;
 			const y = (b.y + Math.cos(t * 0.25 + k * 2) * 0.04) * h;
 			const r = Math.max(w, h) * b.r * (0.6 + b.e * 0.7);
-			const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-			g.addColorStop(0, col(0.12 + b.e * 0.45));
-			g.addColorStop(1, col(0));
-			ctx.fillStyle = g;
-			ctx.fillRect(0, 0, w, h);
+			ctx.save();
+			ctx.globalAlpha = 0.12 + b.e * 0.45;
+			ctx.translate(x, y);
+			ctx.scale(r, r);
+			ctx.fillRect(-x / r, -y / r, w / r, h / r);
+			ctx.restore();
 		}
 	}
 

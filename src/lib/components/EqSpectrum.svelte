@@ -21,6 +21,8 @@
 		let last = performance.now();
 		let accent = '';
 		let accentAt = 0;
+		let grad: CanvasGradient | null = null;
+		let gradKey = '';
 		let resting = false;
 
 		const frame = (now: number) => {
@@ -68,10 +70,15 @@
 			ctx.lineTo(w, pts[pts.length - 1][1]);
 			ctx.lineTo(w, h);
 			ctx.closePath();
-			const grad = ctx.createLinearGradient(0, 0, 0, h);
-			grad.addColorStop(0, `rgb(${accent} / 0.32)`);
-			grad.addColorStop(1, `rgb(${accent} / 0.04)`);
-			ctx.fillStyle = grad;
+			// Made once per size and colour: a new gradient every frame piles up in the engine's heap.
+			const key = `${h}|${accent}`;
+			if (key !== gradKey) {
+				gradKey = key;
+				grad = ctx.createLinearGradient(0, 0, 0, h);
+				grad.addColorStop(0, `rgb(${accent} / 0.32)`);
+				grad.addColorStop(1, `rgb(${accent} / 0.04)`);
+			}
+			ctx.fillStyle = grad!;
 			ctx.fill();
 		};
 		raf = requestAnimationFrame(frame);

@@ -45,7 +45,10 @@
 
 	// ------------------------------------------------------------- karaoke
 	// The sung line is split into words, each with the seconds (from the line's start) over
-	// which it fills. The fill itself is CSS driven by one variable, --p, set every frame.
+	// which it fills. Each word is drawn twice — dim, and bright inside a sliding window — and the
+	// window moves with transform animations that the compositor plays on its own. Nothing in the
+	// page changes per frame: changing a style 60 times a second makes the browser engine pile up
+	// discarded styles (over 100 MB a minute) faster than it collects them.
 
 	const look = $derived(settings.data.look);
 	const karaoke = $derived(look.lyricsKaraoke && !!lyrics?.synced);
@@ -87,14 +90,33 @@
 	$effect(() => {
 		const el = activeEl;
 		const line = lyrics?.lines[active];
-		if (!karaoke || !el || !line) return;
-		let raf = 0;
-		const frame = () => {
-			raf = requestAnimationFrame(frame);
-			el.style.setProperty('--p', String(player.livePosition() + player.lyricsOffset - (line.time ?? 0)));
+		const list = activePieces;
+		if (!karaoke || !el || !line || !list.length) return;
+		const windows = [...el.querySelectorAll<HTMLElement>('.clip')];
+		const texts = [...el.querySelectorAll<HTMLElement>('.lit')];
+		const anims: Animation[] = [];
+		list.forEach((p, k) => {
+			const timing: KeyframeAnimationOptions = { duration: Math.max(50, (p.b - p.a) * 1000), delay: p.a * 1000, fill: 'both', easing: 'linear' };
+			if (windows[k]) anims.push(windows[k].animate([{ transform: 'translateX(-100%)' }, { transform: 'translateX(0)' }], timing));
+			if (texts[k]) anims.push(texts[k].animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], timing));
+		});
+		const elapsed = () => (player.livePosition() + player.lyricsOffset - (line.time ?? 0)) * 1000;
+		// Follow the playback clock: pause with it, and catch up after a seek or a timing change.
+		const sync = () => {
+			const at = elapsed();
+			const running = player.state === 'playing';
+			for (const a of anims) {
+				if (Math.abs(Number(a.currentTime ?? 0) - at) > 120) a.currentTime = at;
+				if (running && a.playState !== 'running' && a.playState !== 'finished') a.play();
+				else if (!running && a.playState === 'running') a.pause();
+			}
 		};
-		frame();
-		return () => cancelAnimationFrame(raf);
+		sync();
+		const id = setInterval(sync, 250);
+		return () => {
+			clearInterval(id);
+			for (const a of anims) a.cancel();
+		};
 	});
 
 	// ------------------------------------------------------------- translation
@@ -159,7 +181,7 @@
 				{#if lyrics.synced}
 					{#if karaoke && i === active}
 						<button class="line active karaoke" data-i={i} bind:this={activeEl} onclick={() => seekTo(line.time)}>
-							{#each activePieces as w, k (k)}<span class="w" style:--a={w.a} style:--b={w.b}>{w.text}</span>{/each}
+							{#each activePieces as w, k (k)}<span class="w">{w.text}<span class="clip" aria-hidden="true"><span class="lit">{w.text}</span></span></span>{/each}
 							{#if tr}<span class="tr">{tr}</span>{/if}
 						</button>
 					{:else}
@@ -249,11 +271,25 @@
 
 	/* Karaoke: each word fills from left to right as it is sung. */
 	.w {
-		--f: clamp(0, (var(--p, 0) - var(--a)) / (var(--b) - var(--a)), 1);
-		background: linear-gradient(90deg, #fff calc(var(--f) * 100%), rgb(255 255 255 / 0.36) calc(var(--f) * 100%));
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
+		position: relative;
+		display: inline-block;
+		white-space: pre;
+		color: rgb(255 255 255 / 0.36);
+	}
+
+	.clip {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		transform: translateX(-100%);
+		will-change: transform;
+	}
+
+	.lit {
+		display: block;
+		color: #fff;
+		transform: translateX(100%);
+		will-change: transform;
 	}
 
 	.tr {
