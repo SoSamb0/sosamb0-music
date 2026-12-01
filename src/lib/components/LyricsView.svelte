@@ -3,7 +3,7 @@
 	import { player } from '$lib/player.svelte';
 	import { settings } from '$lib/settings.svelte';
 	import { translateLines, type Translation } from '$lib/translate';
-	import type { LyricLine } from '$lib/types';
+	import type { LyricLine, LyricWord } from '$lib/types';
 	import Icon from './Icon.svelte';
 
 	let { large = false }: { large?: boolean } = $props();
@@ -60,19 +60,22 @@
 		b: number;
 	}
 
+	/** Words with their own timing; a word without an end fills until the next one starts. */
+	function timed(words: LyricWord[], start: number, end: number): Piece[] {
+		return words.map((w, i) => ({
+			text: w.text,
+			a: w.time - start,
+			b: Math.max(w.time - start + 0.05, (w.end ?? words[i + 1]?.time ?? Math.max(end, w.time + 0.3)) - start)
+		}));
+	}
+
 	function pieces(line: LyricLine, next: LyricLine | undefined): Piece[] {
 		const start = line.time ?? 0;
 		const text = line.text || '♪';
 		// Fill at a singing pace, not across a long instrumental gap before the next line.
 		const letters = text.replace(/\s/g, '').length;
 		const end = Math.min((next?.time ?? start + 8) - 0.05, start + Math.max(1.2, letters * 0.11 + 0.5));
-		if (line.words?.length) {
-			return line.words.map((w, i) => ({
-				text: w.text,
-				a: w.time - start,
-				b: Math.max(w.time - start + 0.05, (line.words![i + 1]?.time ?? Math.max(end, w.time + 0.3)) - start)
-			}));
-		}
+		if (line.words?.length) return timed(line.words, start, line.end ?? end);
 		const words = text.split(/(?<=\s)/);
 		const weights = words.map((w) => w.trim().length + 1);
 		const total = weights.reduce((s, w) => s + w, 0);
@@ -86,11 +89,15 @@
 	}
 
 	const activePieces = $derived(karaoke && lyrics && active >= 0 ? pieces(lyrics.lines[active], lyrics.lines[active + 1]) : []);
+	const activeBg = $derived.by(() => {
+		const line = karaoke && lyrics && active >= 0 ? lyrics.lines[active] : null;
+		return line?.bg ? timed(line.bg.words, line.time ?? 0, (line.end ?? (line.time ?? 0) + 5)) : [];
+	});
 
 	$effect(() => {
 		const el = activeEl;
 		const line = lyrics?.lines[active];
-		const list = activePieces;
+		const list = [...activePieces, ...activeBg];
 		if (!karaoke || !el || !line || !list.length) return;
 		const windows = [...el.querySelectorAll<HTMLElement>('.clip')];
 		const texts = [...el.querySelectorAll<HTMLElement>('.lit')];
@@ -182,11 +189,13 @@
 					{#if karaoke && i === active}
 						<button class="line active karaoke" data-i={i} bind:this={activeEl} onclick={() => seekTo(line.time)}>
 							{#each activePieces as w, k (k)}<span class="w">{w.text}<span class="clip" aria-hidden="true"><span class="lit">{w.text}</span></span></span>{/each}
+							{#if activeBg.length}<span class="bgv">{#each activeBg as w, k (k)}<span class="w">{w.text}<span class="clip" aria-hidden="true"><span class="lit">{w.text}</span></span></span>{/each}</span>{/if}
 							{#if tr}<span class="tr">{tr}</span>{/if}
 						</button>
 					{:else}
 						<button class="line" class:active={i === active} class:past={i < active} data-i={i} onclick={() => seekTo(line.time)}>
 							{line.text || '♪'}
+							{#if line.bg}<span class="bgv">{line.bg.text}</span>{/if}
 							{#if tr}<span class="tr">{tr}</span>{/if}
 						</button>
 					{/if}
@@ -197,7 +206,7 @@
 			<div class="pad"></div>
 		</div>
 		<div class="tools">
-			<span class="faint">{lyrics.source === 'lrclib' ? 'LRCLIB' : 'С сервера'}{lyrics.synced ? '' : ' · без синхронизации'}</span>
+			<span class="faint">{lyrics.source === 'lrclib' ? 'LRCLIB' : lyrics.source === 'qobuzify' ? 'Qobuzify' : 'С сервера'}{lyrics.synced ? (lyrics.lines.some((l) => l.words?.length) ? ' · слово в слово' : '') : ' · без синхронизации'}</span>
 			<button class="chip tiny" class:on={!!target} onclick={toggleTranslate} title="Перевод строк (Google Переводчик)">
 				Перевод{target && translation?.from === target ? ' · уже на этом языке' : ''}
 			</button>
@@ -290,6 +299,15 @@
 		color: #fff;
 		transform: translateX(100%);
 		will-change: transform;
+	}
+
+	/* Background vocals: smaller, under the line. */
+	.bgv {
+		display: block;
+		margin-top: 2px;
+		font-size: 0.66em;
+		font-weight: 600;
+		opacity: 0.85;
 	}
 
 	.tr {

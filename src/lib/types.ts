@@ -80,14 +80,25 @@ export interface LyricLine {
 	/** Seconds from the start of the track; undefined for unsynced text. */
 	time?: number;
 	text: string;
-	/** Word timing from "enhanced" LRC (<mm:ss.xx> before each word), when the file has it. */
-	words?: { time: number; text: string }[];
+	/** Word timing (enhanced LRC or a word-timed provider). `end` is known only from providers. */
+	words?: LyricWord[];
+	/** When the line stops being sung, if known. */
+	end?: number;
+	/** Background vocals sung over the line (word-timed providers). */
+	bg?: { text: string; words: LyricWord[] };
+}
+
+export interface LyricWord {
+	time: number;
+	end?: number;
+	/** The word with the space that follows it ("Hello "), or a syllable joined to the next one. */
+	text: string;
 }
 
 export interface Lyrics {
 	synced: boolean;
 	lines: LyricLine[];
-	source: 'server' | 'lrclib';
+	source: 'server' | 'lrclib' | 'qobuzify';
 }
 
 export type AlbumListType = 'newest' | 'recent' | 'frequent' | 'random' | 'alphabeticalByName' | 'starred' | 'byGenre';

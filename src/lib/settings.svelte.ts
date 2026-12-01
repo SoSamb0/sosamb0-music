@@ -123,6 +123,8 @@ interface Persisted {
 	/** By device name as the engine reports it. */
 	deviceProfiles: Record<string, DeviceProfile>;
 	lrclib: boolean;
+	/** Look for word-by-word timed lyrics on Qobuzify. */
+	lyricsWords: boolean;
 	/** Keep the queue on the server so another device can continue it. */
 	syncQueue: boolean;
 	/** Look for new versions on GitHub at start. */
@@ -200,6 +202,7 @@ function defaults(): Persisted {
 		eqPerDevice: false,
 		deviceProfiles: {},
 		lrclib: true,
+		lyricsWords: true,
 		syncQueue: true,
 		autoUpdate: true,
 		remote: { enabled: false, devices: [] },

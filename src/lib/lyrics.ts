@@ -1,4 +1,4 @@
-import type { LyricLine, Lyrics, Song } from './types';
+import type { LyricLine, LyricWord, Lyrics, Song } from './types';
 
 /** Parse LRC text. Text without timestamps comes back as unsynced lines. */
 export function parseLrc(text: string): { synced: boolean; lines: LyricLine[] } {
@@ -97,4 +97,75 @@ export async function fetchLrclib(song: Song): Promise<Lyrics | null> {
 	} catch {
 		return null;
 	}
+}
+
+// ------------------------------------------------------------------ word-timed lyrics
+
+interface QSyllable {
+	Text: string;
+	StartTime: number;
+	EndTime?: number;
+	IsPartOfWord?: boolean;
+}
+
+interface QPart {
+	StartTime: number;
+	EndTime: number;
+	Syllables: QSyllable[];
+}
+
+/** Syllables to words: a syllable marked as part of a word is joined to the next one without a space. */
+function qWords(part: QPart): LyricWord[] {
+	return part.Syllables.map((x, i, all) => ({
+		time: x.StartTime,
+		end: x.EndTime,
+		text: x.Text + (x.IsPartOfWord || i === all.length - 1 ? '' : ' ')
+	}));
+}
+
+/**
+ * Word-by-word lyrics from Qobuzify (free, no key). Its timing matches what the big streaming
+ * services show; lookups are by title and artist only, so the result is checked against the
+ * track's length to avoid another version (live, remix) of the same song.
+ */
+export async function fetchQobuzify(song: Song): Promise<Lyrics | null> {
+	if (!song.title || !song.artist) return null;
+	const q = new URLSearchParams({ name: song.title, artist: song.artist });
+	try {
+		const r = await fetch(`https://api.qobuzify.app/v2/track?${q}`, { signal: AbortSignal.timeout(8000) });
+		if (!r.ok) return null;
+		const body = await r.json();
+		const data = body?.lyrics?.available ? body.lyrics.data : null;
+		if (!data || !Array.isArray(data.Content)) return null;
+		let lines: LyricLine[];
+		if (data.Type === 'Line') {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			lines = data.Content.map((l: any) => ({ time: l.StartTime, end: l.EndTime, text: String(l.Text ?? '').trim() }));
+		} else {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			lines = data.Content.filter((c: any) => c?.Lead?.Syllables?.length).map((c: any) => {
+				const words = qWords(c.Lead);
+				const line: LyricLine = { time: c.Lead.StartTime, end: c.Lead.EndTime, text: words.map((w) => w.text).join('').trim(), words };
+				const bg = Array.isArray(c.Background) ? c.Background.filter((b: QPart) => b?.Syllables?.length) : [];
+				if (bg.length) {
+					const bw = bg.flatMap((b: QPart, i: number) => qWords(b).map((w, k, all) => (k === all.length - 1 && i < bg.length - 1 ? { ...w, text: w.text + ' ' } : w)));
+					line.bg = { text: bw.map((w: LyricWord) => w.text).join('').trim(), words: bw };
+				}
+				return line;
+			});
+		}
+		lines = lines.filter((l) => l.text).sort((a, b) => a.time! - b.time!);
+		if (lines.length < 2) return null;
+		// Another version of the song: its lyrics run past the end of ours.
+		const last = lines[lines.length - 1];
+		if (song.duration && (last.end ?? last.time!) > song.duration + 4) return null;
+		return { synced: true, lines, source: 'qobuzify' };
+	} catch {
+		return null;
+	}
+}
+
+/** True when at least half the lines carry word timing. */
+export function hasWordTiming(l: Lyrics | null): boolean {
+	return !!l?.synced && l.lines.filter((x) => x.words?.length).length * 2 >= l.lines.length;
 }

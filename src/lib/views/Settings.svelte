@@ -68,7 +68,7 @@
 		return `${Math.round(bytes / 1024 ** 2)} МБ`;
 	}
 
-	function toggle(key: 'lrclib' | 'scrobble' | 'closeToTray' | 'syncQueue') {
+	function toggle(key: 'lrclib' | 'scrobble' | 'closeToTray' | 'syncQueue' | 'lyricsWords') {
 		data[key] = !data[key];
 		settings.save();
 	}
@@ -134,6 +134,13 @@
 	<section>
 		<h2>Тексты и скробблинг</h2>
 		<div class="card">
+			<div class="row">
+				<div class="grow">
+					<div class="strong">Текст слово в слово</div>
+					<div class="hint">Пословные тайминги с Qobuzify — точные, как в стриминговых сервисах. Отправляются название трека и исполнитель. Если у текста на сервере уже есть пословная разметка, используется она.</div>
+				</div>
+				<button class="switch" role="switch" aria-checked={data.lyricsWords} aria-label="Текст слово в слово" onclick={() => toggle('lyricsWords')}></button>
+			</div>
 			<div class="row">
 				<div class="grow">
 					<div class="strong">Искать тексты на LRCLIB</div>

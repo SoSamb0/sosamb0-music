@@ -1,5 +1,5 @@
 import { app } from './app.svelte';
-import { fetchLrclib } from './lyrics';
+import { fetchLrclib, fetchQobuzify, hasWordTiming } from './lyrics';
 import { settings } from './settings.svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { setVizFrame } from './viz';
@@ -225,10 +225,16 @@ class Player {
 		this.lyricsLoading = true;
 		this.lyricsOffset = Number(localStorage.getItem(`lumen.lyricsOffset.${song.id}`) ?? 0) || 0;
 		let found = (await app.api?.lyrics(song).catch(() => null)) ?? null;
-		// The community database is consulted only when the server has no timed lyrics.
-		if (!found?.synced && settings.data.lrclib && !settings.data.demo) {
-			const online = await fetchLrclib(song);
-			if (online && (online.synced || !found)) found = online;
+		const online = !settings.data.demo;
+		// Word-by-word timing, unless the server's own lyrics already have it.
+		if (online && settings.data.lyricsWords && !hasWordTiming(found)) {
+			const words = await fetchQobuzify(song);
+			if (words && (hasWordTiming(words) || !found?.synced)) found = words;
+		}
+		// The community database is consulted only when nothing has timed lyrics.
+		if (!found?.synced && settings.data.lrclib && online) {
+			const lrc = await fetchLrclib(song);
+			if (lrc && (lrc.synced || !found)) found = lrc;
 		}
 		if (this.lyricsFor !== song.id) return;
 		this.lyrics = found;
