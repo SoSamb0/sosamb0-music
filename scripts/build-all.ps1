@@ -41,8 +41,10 @@ try {
 
     if ($Only -ne 'android') {
         Step 'Windows'
-        # A running copy keeps the exe locked.
-        Get-Process 'SoSamb0 Music' -ErrorAction SilentlyContinue | Stop-Process -Force
+        # A copy started from the build folder keeps the exe locked. The installed player (in its own
+        # folder) is left running.
+        $built = Join-Path $root 'src-tauri	argetelease\SoSamb0 Music.exe'
+        Get-Process 'SoSamb0 Music' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $built } | Stop-Process -Force
         Run 'Windows build' { npm run tauri build }
         $release = Join-Path $root 'src-tauri\target\release'
         $setup = Get-ChildItem (Join-Path $release 'bundle\nsis') -Filter "*$version*setup.exe" | Select-Object -First 1

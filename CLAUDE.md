@@ -46,7 +46,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-all.ps1 [-Install] [-Skip
 - Превью интерфейса в браузерной панели: `preview_start` с именем `lumen-ui` (`.claude/launch.json`).
   На экране входа «Посмотреть на демо-библиотеке» — интерфейс работает без сервера, а `SimEngine`
   в `src/lib/tauri.ts` имитирует движок (позиция, сигнальный тракт, спектр для визуализатора).
-- Перед `tauri build` закрыть запущенное приложение — иначе exe занят:
+- Перед `tauri build` закрыть копию, запущенную из `src-tauri/target/release` (установленный плеер не мешает):
   `Get-Process 'SoSamb0 Music' | Stop-Process`.
 - Git: имя и почта автора заданы локально для этого репозитория. Коммитить после каждой законченной задачи.
 
