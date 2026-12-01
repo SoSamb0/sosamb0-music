@@ -1,5 +1,6 @@
 mod audio;
 mod discord;
+mod updater;
 #[cfg(desktop)]
 mod media;
 
@@ -220,6 +221,7 @@ pub fn run() {
             cache_open_dir,
             media::media_update,
             safe_insets,
+            updater::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SoSamb0 Music");

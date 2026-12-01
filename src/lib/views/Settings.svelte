@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { updates } from '$lib/updates.svelte';
 	import { app } from '$lib/app.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { applyHotkeys, GLOBAL_HOTKEYS } from '$lib/native';
@@ -89,6 +90,7 @@
 		['Q', 'Очередь'],
 		['E', 'Звук и эквалайзер'],
 		['F', 'Развернуть плеер'],
+		['F11', 'Во весь экран, Esc — выйти'],
 		['Alt + ← / →', 'Назад / вперёд']
 	];
 </script>
@@ -212,6 +214,35 @@
 		</div>
 	</section>
 	{/if}
+
+	<section>
+		<h2>Обновления</h2>
+		<div class="card">
+			<div class="row">
+				<div class="grow">
+					<div class="strong">SoSamb0 Music {updates.current}</div>
+					<div class="hint">
+						{#if updates.available}Доступна версия {updates.available.version}.{:else}Новые версии выходят на GitHub — плеер может проверять их сам.{/if}
+					</div>
+				</div>
+				{#if updates.available}
+					<button class="btn primary" onclick={() => (updates.open = true)}><Icon name="download" size={16} />Обновить</button>
+				{:else}
+					<button class="btn" onclick={() => updates.check(true)} disabled={updates.checking}>
+						{#if updates.checking}<span class="spinner tiny"></span>{:else}<Icon name="refresh" size={16} />{/if}Проверить
+					</button>
+				{/if}
+			</div>
+			<div class="row">
+				<div class="grow">
+					<div class="strong">Проверять при запуске</div>
+					<div class="hint">Раз в полсуток плеер спрашивает GitHub, не вышла ли новая версия. Ничего, кроме этого запроса, не отправляется.</div>
+				</div>
+				<button class="switch" role="switch" aria-checked={data.autoUpdate} aria-label="Проверять обновления при запуске"
+					onclick={() => { data.autoUpdate = !data.autoUpdate; settings.save(); }}></button>
+			</div>
+		</div>
+	</section>
 
 	{#if !isMobile}
 	<section>
@@ -487,6 +518,12 @@
 </div>
 
 <style>
+	.spinner.tiny {
+		width: 14px;
+		height: 14px;
+		border-width: 2px;
+	}
+
 	.narrow {
 		max-width: 820px;
 	}

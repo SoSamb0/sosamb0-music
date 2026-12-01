@@ -117,6 +117,8 @@ interface Persisted {
 	lrclib: boolean;
 	/** Keep the queue on the server so another device can continue it. */
 	syncQueue: boolean;
+	/** Look for new versions on GitHub at start. */
+	autoUpdate: boolean;
 	closeToTray: boolean;
 	hotkeys: boolean;
 	scrobble: boolean;
@@ -189,6 +191,7 @@ function defaults(): Persisted {
 		deviceProfiles: {},
 		lrclib: true,
 		syncQueue: true,
+		autoUpdate: true,
 		closeToTray: false,
 		hotkeys: false,
 		scrobble: true,

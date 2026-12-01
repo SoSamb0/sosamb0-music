@@ -11,6 +11,8 @@
 	import Overlays from '$lib/components/Overlays.svelte';
 	import PlayerBar from '$lib/components/PlayerBar.svelte';
 	import ResumeCard from '$lib/components/ResumeCard.svelte';
+	import UpdateDialog from '$lib/components/UpdateDialog.svelte';
+	import { updates } from '$lib/updates.svelte';
 	import { queueSync } from '$lib/sync.svelte';
 	import QueuePanel from '$lib/components/QueuePanel.svelte';
 	import Sidebar from '$lib/components/Sidebar.svelte';
@@ -72,6 +74,7 @@
 	onMount(() => {
 		app.restore();
 		initNative();
+		updates.auto();
 		onCloseRequested(() => settings.data.closeToTray && !isQuitting());
 	});
 
@@ -249,6 +252,7 @@
 {/if}
 
 {#if app.api && !app.mini}<ResumeCard />{/if}
+{#if !app.mini}<UpdateDialog />{/if}
 {#if isMobile}<MenuSheet />{:else}<ContextMenu />{/if}
 <Overlays />
 
