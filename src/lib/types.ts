@@ -91,6 +91,18 @@ export interface Lyrics {
 export type AlbumListType = 'newest' | 'recent' | 'frequent' | 'random' | 'alphabeticalByName' | 'starred' | 'byGenre';
 
 /** Everything the UI needs from a music server. Implemented by Subsonic and by the demo library. */
+/** The play queue as last saved on the server by any device. */
+export interface SavedQueue {
+	songs: Song[];
+	current?: string;
+	/** Seconds into the current track. */
+	position: number;
+	/** When it was saved (ms since epoch, server clock). */
+	changed: number;
+	/** Client name of the device that saved it. */
+	changedBy: string;
+}
+
 export interface MusicApi {
 	readonly id: string;
 	ping(): Promise<void>;
@@ -118,6 +130,8 @@ export interface MusicApi {
 	search(query: string): Promise<{ songs: Song[]; albums: Album[]; artists: Artist[] }>;
 	genres(): Promise<Genre[]>;
 	scrobble(id: string, submission: boolean): Promise<void>;
+	savePlayQueue(ids: string[], current: string | undefined, positionMs: number): Promise<void>;
+	playQueue(): Promise<SavedQueue | null>;
 	lyrics(song: Song): Promise<Lyrics | null>;
 	coverUrl(id: string | undefined, size?: number): string;
 	streamUrl(song: Song): string;

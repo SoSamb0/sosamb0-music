@@ -1,6 +1,7 @@
 import { md5 } from './md5';
 import { parseLrc } from './lyrics';
-import type { Album, AlbumListType, Artist, Genre, Lyrics, MusicApi, Playlist, Song } from './types';
+import { isMobile } from './platform';
+import type { Album, AlbumListType, Artist, Genre, Lyrics, MusicApi, Playlist, SavedQueue, Song } from './types';
 
 export interface ServerConfig {
 	url: string;
@@ -10,7 +11,8 @@ export interface ServerConfig {
 	salt: string;
 }
 
-const CLIENT = 'SoSamb0 Music';
+// The device is part of the client name, so a queue saved on the server says where it came from.
+const CLIENT = isMobile ? 'SoSamb0 Music Android' : 'SoSamb0 Music Windows';
 const API_VERSION = '1.16.1';
 
 export function makeServerConfig(url: string, username: string, password: string): ServerConfig {
@@ -56,10 +58,18 @@ export class Subsonic implements MusicApi {
 	}
 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	private async call(endpoint: string, params: Record<string, string | number | boolean | undefined | (string | number)[]> = {}): Promise<any> {
+	private async call(endpoint: string, params: Record<string, string | number | boolean | undefined | (string | number)[]> = {}, post = false): Promise<any> {
 		let response: Response;
 		try {
-			response = await fetch(this.url(endpoint, params));
+			// POST keeps long parameter lists (a whole queue) out of the URL.
+			response = post
+				? await fetch(`${this.cfg.url}/rest/${endpoint}`, {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+						body: this.query(params),
+						keepalive: true
+					})
+				: await fetch(this.url(endpoint, params));
 		} catch {
 			throw new SubsonicError('Сервер недоступен. Проверьте адрес и подключение.');
 		}
@@ -186,6 +196,32 @@ export class Subsonic implements MusicApi {
 
 	async scrobble(id: string, submission: boolean) {
 		await this.call('scrobble', { id, submission, time: Date.now() });
+	}
+
+	async savePlayQueue(ids: string[], current: string | undefined, positionMs: number) {
+		const params = { id: ids, current, position: Math.max(0, Math.round(positionMs)) };
+		try {
+			await this.call('savePlayQueue', params, true);
+		} catch (e) {
+			// Servers without form POST: a shorter queue fits in the URL.
+			if (e instanceof SubsonicError && /недоступен/.test(e.message)) throw e;
+			const at = current ? Math.max(0, ids.indexOf(current)) : 0;
+			const start = Math.max(0, at - 50);
+			await this.call('savePlayQueue', { ...params, id: ids.slice(start, start + 150) });
+		}
+	}
+
+	async playQueue(): Promise<SavedQueue | null> {
+		const q = (await this.call('getPlayQueue')).playQueue;
+		const songs = list<Song>(q?.entry);
+		if (!q || !songs.length) return null;
+		return {
+			songs,
+			current: q.current !== undefined ? String(q.current) : undefined,
+			position: (Number(q.position) || 0) / 1000,
+			changed: Date.parse(q.changed ?? '') || 0,
+			changedBy: String(q.changedBy ?? '')
+		};
 	}
 
 	async lyrics(song: Song): Promise<Lyrics | null> {

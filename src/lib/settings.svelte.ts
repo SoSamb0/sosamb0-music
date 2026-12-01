@@ -115,6 +115,8 @@ interface Persisted {
 	/** By device name as the engine reports it. */
 	deviceProfiles: Record<string, DeviceProfile>;
 	lrclib: boolean;
+	/** Keep the queue on the server so another device can continue it. */
+	syncQueue: boolean;
 	closeToTray: boolean;
 	hotkeys: boolean;
 	scrobble: boolean;
@@ -186,6 +188,7 @@ function defaults(): Persisted {
 		eqPerDevice: false,
 		deviceProfiles: {},
 		lrclib: true,
+		syncQueue: true,
 		closeToTray: false,
 		hotkeys: false,
 		scrobble: true,

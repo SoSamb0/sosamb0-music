@@ -78,6 +78,11 @@ class Player {
 	private lyricsFor: string | null = null;
 	private saveTimer: ReturnType<typeof setTimeout> | undefined;
 	private started = false;
+	/** Where to start the current track when playback is next started (a queue taken from another device). */
+	private resumeAt = 0;
+
+	/** Called when the queue, track or position changed in a way other devices should hear about. */
+	onChange: ((soon?: boolean) => void) | null = null;
 
 	/** Cache keys of queue tracks that are fully downloaded. */
 	cached = new SvelteSet<string>();
@@ -319,6 +324,7 @@ class Player {
 	private playAt(i: number) {
 		const item = this.queue[i];
 		if (!item) return;
+		this.resumeAt = 0;
 		this.index = i;
 		this.state = 'loading';
 		this.position = 0;
@@ -378,7 +384,11 @@ class Player {
 
 	toggle() {
 		if (this.state === 'stopped') {
-			if (this.queue.length) this.playAt(Math.max(0, this.index));
+			if (this.queue.length) {
+				const at = this.resumeAt;
+				this.playAt(Math.max(0, this.index));
+				if (at > 1) this.seek(at);
+			}
 		} else if (this.state === 'paused') {
 			this.state = 'playing';
 			this.positionAt = performance.now();
@@ -395,6 +405,7 @@ class Player {
 		this.state = 'paused';
 		invoke('player_pause');
 		this.notifyMedia();
+		this.onChange?.(true);
 	}
 
 	stop() {
@@ -426,6 +437,33 @@ class Player {
 		this.positionAt = performance.now();
 		invoke('player_seek', { position: target });
 		// Also moves the lock-screen progress bar (and updates Discord).
+		this.notifyMedia();
+		this.onChange?.();
+	}
+
+	/**
+	 * Replace the queue with one saved elsewhere, positioned at `index` / `position` seconds.
+	 * With `autoplay` it starts right away; otherwise the next press of play starts there.
+	 */
+	load(songs: Song[], index: number, position: number, autoplay = false) {
+		if (!songs.length) return;
+		if (this.state !== 'stopped') this.stop();
+		this.failed.clear();
+		this.failures = 0;
+		this.unshuffled = null;
+		this.queue = this.wrap(songs);
+		const i = Math.max(0, Math.min(index, this.queue.length - 1));
+		if (autoplay) {
+			this.playAt(i);
+			if (position > 1) this.seek(position);
+			return;
+		}
+		this.index = i;
+		this.duration = this.current?.duration ?? 0;
+		this.position = position;
+		this.resumeAt = position;
+		this.loadLyrics(this.queue[i].song);
+		this.persist();
 		this.notifyMedia();
 	}
 
@@ -585,6 +623,7 @@ class Player {
 
 	private persist() {
 		this.schedulePrefetch();
+		this.onChange?.();
 		clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {
 			try {

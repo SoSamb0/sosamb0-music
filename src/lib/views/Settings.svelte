@@ -61,7 +61,7 @@
 		return `${Math.round(bytes / 1024 ** 2)} МБ`;
 	}
 
-	function toggle(key: 'lrclib' | 'scrobble' | 'closeToTray') {
+	function toggle(key: 'lrclib' | 'scrobble' | 'closeToTray' | 'syncQueue') {
 		data[key] = !data[key];
 		settings.save();
 	}
@@ -139,6 +139,13 @@
 					<div class="hint">Прослушивания передаются в Navidrome, а он — в Last.fm и ListenBrainz, если они подключены в его настройках.</div>
 				</div>
 				<button class="switch" role="switch" aria-checked={data.scrobble} aria-label="Скробблинг" onclick={() => toggle('scrobble')}></button>
+			</div>
+			<div class="row">
+				<div class="grow">
+					<div class="strong">Продолжать на другом устройстве</div>
+					<div class="hint">Очередь и место в треке хранятся на сервере Navidrome. Открыли плеер на телефоне — он предложит продолжить с того места, где остановились на компьютере, и наоборот.</div>
+				</div>
+				<button class="switch" role="switch" aria-checked={data.syncQueue} aria-label="Продолжать на другом устройстве" onclick={() => toggle('syncQueue')}></button>
 			</div>
 		</div>
 	</section>

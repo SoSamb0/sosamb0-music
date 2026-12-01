@@ -227,6 +227,10 @@ export class DemoApi implements MusicApi {
 
 	scrobble = () => delay(undefined);
 
+	// The demo has no other device to continue on.
+	savePlayQueue = () => delay(undefined);
+	playQueue = () => delay(null);
+
 	lyrics(song: Song): Promise<Lyrics | null> {
 		const r = rng(song.id.length * 131 + (song.duration ?? 1));
 		if (r() > 0.8) return delay(null);

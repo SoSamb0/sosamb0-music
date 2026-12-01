@@ -10,6 +10,8 @@
 	import NowPlaying from '$lib/components/NowPlaying.svelte';
 	import Overlays from '$lib/components/Overlays.svelte';
 	import PlayerBar from '$lib/components/PlayerBar.svelte';
+	import ResumeCard from '$lib/components/ResumeCard.svelte';
+	import { queueSync } from '$lib/sync.svelte';
 	import QueuePanel from '$lib/components/QueuePanel.svelte';
 	import Sidebar from '$lib/components/Sidebar.svelte';
 	import SoundPanel from '$lib/components/SoundPanel.svelte';
@@ -76,7 +78,11 @@
 	// The engine and the saved queue come up once we know which server we are talking to.
 	$effect(() => {
 		// Only the server connection should trigger this, not the queue state init() touches.
-		if (app.api) untrack(() => player.init());
+		if (app.api)
+			untrack(() => {
+				player.init();
+				queueSync.start();
+			});
 	});
 
 	// Tint the whole interface with the colour of the current cover, or a fixed colour.
@@ -242,6 +248,7 @@
 	{#if app.soundOpen}<SoundPanel />{/if}
 {/if}
 
+{#if app.api && !app.mini}<ResumeCard />{/if}
 {#if isMobile}<MenuSheet />{:else}<ContextMenu />{/if}
 <Overlays />
 
