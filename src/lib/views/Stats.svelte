@@ -35,7 +35,10 @@
 </script>
 
 <div class="page">
-	<h1>Статистика</h1>
+	<div class="title-row">
+		<h1>Статистика</h1>
+		<button class="btn wrapped" onclick={() => app.go({ name: 'wrapped' })}><Icon name="sparkle" size={16} />Итоги года</button>
+	</div>
 	<div class="ranges">
 		{#each RANGES as r (r.days)}
 			<button class="chip" class:on={days === r.days} onclick={() => (days = r.days)}>{r.label}</button>
@@ -77,6 +80,19 @@
 </div>
 
 <style>
+	.title-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
+	}
+
+	.btn.wrapped {
+		background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.85), rgb(var(--accent-rgb) / 0.35));
+		color: #fff;
+	}
+
 	.ranges {
 		display: flex;
 		gap: 6px;

@@ -127,6 +127,8 @@ interface Persisted {
 	syncQueue: boolean;
 	/** Look for new versions on GitHub at start. */
 	autoUpdate: boolean;
+	/** Let paired phones control this computer's player over the local network. */
+	remote: { enabled: boolean; devices: { name: string; token: string; at: number }[] };
 	closeToTray: boolean;
 	hotkeys: boolean;
 	scrobble: boolean;
@@ -200,6 +202,7 @@ function defaults(): Persisted {
 		lrclib: true,
 		syncQueue: true,
 		autoUpdate: true,
+		remote: { enabled: false, devices: [] },
 		closeToTray: false,
 		hotkeys: false,
 		scrobble: true,
@@ -244,6 +247,7 @@ function load(): Persisted {
 			dsp: { ...base.dsp, ...saved.dsp },
 			cache: { ...base.cache, ...saved.cache },
 			discord: { ...base.discord, ...saved.discord },
+			remote: { ...base.remote, ...saved.remote },
 			look: { ...base.look, ...saved.look },
 			home: homeLayout(saved.home)
 		};

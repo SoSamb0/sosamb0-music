@@ -1,6 +1,7 @@
 mod audio;
 mod discord;
 mod offline;
+mod remote;
 mod updater;
 #[cfg(desktop)]
 mod media;
@@ -24,6 +25,7 @@ struct AppState {
     prefetch: Prefetcher,
     cache_dir: PathBuf,
     offline: offline::Offline,
+    remote: remote::Remote,
 }
 
 #[tauri::command]
@@ -176,6 +178,54 @@ async fn offline_usage(state: State<'_, AppState>) -> Result<CacheInfo, String> 
     Ok(CacheInfo { bytes, files, path: String::new() })
 }
 
+/// Turn "control from a phone" on or off, with the tokens of phones paired before.
+#[tauri::command]
+fn remote_configure(state: State<AppState>, enabled: bool, tokens: Vec<String>) -> Result<(), String> {
+    state.remote.configure(enabled, tokens)
+}
+
+/// What paired phones see: the current track and playback state.
+#[tauri::command]
+fn remote_state(state: State<AppState>, state_json: serde_json::Value) {
+    state.remote.set_state(state_json);
+}
+
+/// Computers on the local network with remote control on.
+#[tauri::command]
+async fn remote_discover() -> Result<Vec<remote::Found>, String> {
+    tauri::async_runtime::spawn_blocking(|| remote::discover(std::time::Duration::from_millis(1500)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// This computer's address on the local network, to type into a phone when discovery fails.
+#[tauri::command]
+fn remote_address() -> Option<String> {
+    // Connecting a UDP socket sends nothing; it only picks the interface a packet would leave by.
+    let sock = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    sock.connect(("192.168.0.1", 9)).ok()?;
+    Some(sock.local_addr().ok()?.ip().to_string())
+}
+
+/// Save a picture (the year's summary) to the Downloads folder and show it there.
+#[tauri::command]
+async fn save_picture(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
+    let safe: String = name.chars().filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' ')).collect();
+    if safe.is_empty() || !safe.ends_with(".png") {
+        return Err("bad name".into());
+    }
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(safe);
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        let _ = app.opener().reveal_item_in_dir(&path);
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 async fn cache_clear(state: State<'_, AppState>) -> Result<(), String> {
     audio::source::clear_cache(&state.cache_dir);
@@ -227,7 +277,11 @@ pub fn run() {
             let offline = offline::Offline::spawn(app.path().app_data_dir()?.join("offline"), cache_dir.clone(), move |event| {
                 let _ = handle.emit("offline", event);
             });
-            app.manage(AppState { engine, discord, prefetch, cache_dir, offline });
+            let handle = app.handle().clone();
+            let remote = remote::Remote::new(move |event| {
+                let _ = handle.emit("remote", event);
+            });
+            app.manage(AppState { engine, discord, prefetch, cache_dir, offline, remote });
             #[cfg(desktop)]
             {
                 app.manage(media::Media::default());
@@ -264,6 +318,11 @@ pub fn run() {
             offline_remove,
             offline_contains,
             offline_usage,
+            remote_configure,
+            remote_state,
+            remote_discover,
+            remote_address,
+            save_picture,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SoSamb0 Music");

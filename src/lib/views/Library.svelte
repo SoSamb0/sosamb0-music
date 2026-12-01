@@ -9,6 +9,8 @@
 		{ route: { name: 'genres' }, label: 'Жанры', icon: 'genre' },
 		{ route: { name: 'favorites' }, label: 'Избранное', icon: 'heart' },
 		{ route: { name: 'downloads' }, label: 'Загруженное', icon: 'download' },
+		{ route: { name: 'remote' }, label: 'Пульт для компьютера', icon: 'radio' },
+		{ route: { name: 'wrapped' }, label: 'Итоги года', icon: 'sparkle' },
 		{ route: { name: 'stats' }, label: 'Статистика', icon: 'stats' },
 		{ route: { name: 'settings' }, label: 'Настройки', icon: 'settings' }
 	];

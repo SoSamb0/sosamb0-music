@@ -22,7 +22,9 @@ export type Route =
 	| { name: 'search'; q: string }
 	| { name: 'stats' }
 	| { name: 'settings' }
-	| { name: 'downloads' };
+	| { name: 'downloads' }
+	| { name: 'wrapped'; year?: number }
+	| { name: 'remote' };
 
 export interface Toast {
 	id: number;

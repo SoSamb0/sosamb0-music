@@ -82,6 +82,8 @@ HTTP/кэш → symphonia → f64 → [ReplayGain] → [ресемплер] → 
 | `src-tauri/src/audio/loudness.rs` | EBU R128 для треков без ReplayGain: меряется в фоне, когда файл целиком на диске; результат `app_data/loudness/<key>.r128`; цель −18 LUFS |
 | `src/lib/translate.ts`, `components/LyricsView.svelte` | Перевод строк (Google gtx, POST, CORS открыт) и караоке: `--p` на активной строке, `--a/--b` на словах; пословная разметка из enhanced LRC (`LyricLine.words`) |
 | `gen/android/…/PlayerWidget.kt`, `res/layout/widget_player.xml` | Виджет Android: данные и кнопки через `MediaBridge` |
+| `src/lib/wrapped.ts`, `views/Wrapped.svelte` | «Итоги года» из локальной истории (`player.history()`, компактное хранение `lumen.history.v2`, до 50 000 прослушиваний); картинка 1080×1350 сохраняется командой `save_picture` в «Загрузки» |
+| `src-tauri/src/remote.rs`, `src/lib/remote.svelte.ts`, `views/Remote.svelte`, `components/RemotePair.svelte` | Пульт: ПК слушает TCP 47800 (HTTP: `/pair/start`, `/pair/finish` с 4-значным кодом, `/state`, `/cmd`) и UDP 47801 (поиск); команды идут в интерфейс как медиаклавиши. Выключен по умолчанию; Windows спросит разрешение брандмауэра |
 | `src/lib/autoeq.ts` | Поиск профилей наушников AutoEQ: `results/INDEX.md` с raw.githubusercontent (CORS открыт), затем `<модель> ParametricEQ.txt` |
 | `src/lib/eqmath.ts`, `components/EqSpectrum.svelte` | Кривая EQ (зеркало dsp.rs) и живой спектр под ней (полосы как в analyzer.rs: 48, 30 Гц–16 кГц, снимается на выходе — после EQ) |
 | `src/lib/components`, `src/lib/views` | Интерфейс (Svelte 5, runes) |

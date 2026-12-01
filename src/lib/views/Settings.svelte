@@ -1,4 +1,9 @@
 <script lang="ts">
+	import { remote } from '$lib/remote.svelte';
+	let address = $state('');
+	$effect(() => {
+		if (data.remote.enabled && inTauri) invoke<string | null>('remote_address').then((a) => (address = a ?? ''));
+	});
 	import { LANGUAGES } from '$lib/translate';
 	import { updates } from '$lib/updates.svelte';
 	import { app } from '$lib/app.svelte';
@@ -244,6 +249,33 @@
 			</div>
 		</div>
 	</section>
+
+	{#if !isMobile}
+	<section>
+		<h2>Управление с телефона</h2>
+		<div class="card">
+			<div class="row">
+				<div class="grow">
+					<div class="strong">Пульт с телефона</div>
+					<div class="hint">
+						Телефон с SoSamb0 Music в той же Wi-Fi сети сможет переключать треки, ставить паузу и менять громкость здесь.
+						На телефоне: Библиотека → «Пульт для компьютера». При первом подключении здесь появится код.
+						{#if data.remote.enabled && address}Адрес этого компьютера: <b>{address}</b>.{/if}
+					</div>
+					{#if remote.serverError}<div class="hint warn">{remote.serverError}</div>{/if}
+				</div>
+				<button class="switch" role="switch" aria-checked={data.remote.enabled} aria-label="Пульт с телефона"
+					onclick={() => { data.remote.enabled = !data.remote.enabled; settings.save(); remote.configure(); }}></button>
+			</div>
+			{#each data.remote.devices as d (d.token)}
+				<div class="row sub">
+					<div class="grow"><div class="strong">{d.name}</div><div class="hint">Подключён {new Date(d.at).toLocaleDateString('ru')}</div></div>
+					<button class="btn" onclick={() => remote.forget(d.token)}>Отключить</button>
+				</div>
+			{/each}
+		</div>
+	</section>
+	{/if}
 
 	{#if !isMobile}
 	<section>

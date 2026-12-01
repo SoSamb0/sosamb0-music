@@ -43,6 +43,10 @@
 	import SmartView from '$lib/views/SmartView.svelte';
 	import Stats from '$lib/views/Stats.svelte';
 	import Downloads from '$lib/views/Downloads.svelte';
+	import Wrapped from '$lib/views/Wrapped.svelte';
+	import RemoteView from '$lib/views/Remote.svelte';
+	import RemotePair from '$lib/components/RemotePair.svelte';
+	import { remote } from '$lib/remote.svelte';
 	import { offline } from '$lib/offline.svelte';
 
 	let titlebar = $state<ReturnType<typeof Titlebar>>();
@@ -68,6 +72,16 @@
 		if (app.fullscreen && (!app.nowPlaying || app.mini)) untrack(() => app.setFullscreen(false));
 	});
 
+	// Paired phones see what plays here: push the state whenever it changes.
+	$effect(() => {
+		player.current;
+		player.state;
+		player.position;
+		player.duration;
+		settings.data.volume;
+		if (settings.data.remote.enabled) untrack(() => remote.push());
+	});
+
 	// The browser preview can leave full screen on its own (its Esc key).
 	function onFullscreenChange() {
 		if (!document.fullscreenElement && app.fullscreen) app.fullscreen = false;
@@ -88,6 +102,7 @@
 				player.init();
 				queueSync.start();
 				offline.init();
+				remote.configure();
 			});
 	});
 
@@ -199,6 +214,8 @@
 		{:else if route.name === 'library'}<Library />
 		{:else if route.name === 'playlists'}<Playlists />
 		{:else if route.name === 'downloads'}<Downloads />
+		{:else if route.name === 'wrapped'}<Wrapped year={route.year} />
+		{:else if route.name === 'remote'}<RemoteView />
 		{/if}
 	{/key}
 {/snippet}
@@ -257,6 +274,7 @@
 
 {#if app.api && !app.mini}<ResumeCard />{/if}
 {#if !app.mini}<UpdateDialog />{/if}
+{#if !isMobile}<RemotePair />{/if}
 {#if isMobile}<MenuSheet />{:else}<ContextMenu />{/if}
 <Overlays />
 

@@ -21,12 +21,26 @@ export interface HistoryEntry {
 	title: string;
 	artist: string;
 	album: string;
+	genre?: string;
+	coverArt?: string;
 	seconds: number;
 	at: number;
 }
 
+/**
+ * Play history, compact: track details once per track, then one short row per play
+ * ([id, unix seconds, seconds played]). Holds years of listening in well under a megabyte.
+ */
+interface StoredHistory {
+	v: 2;
+	songs: Record<string, [title: string, artist: string, album: string, genre: string, coverArt: string]>;
+	plays: [string, number, number][];
+}
+
 const QUEUE_KEY = 'lumen.queue.v1';
-const HISTORY_KEY = 'lumen.history.v1';
+const HISTORY_KEY = 'lumen.history.v2';
+const OLD_HISTORY_KEY = 'lumen.history.v1';
+const MAX_PLAYS = 50_000;
 const LOSSLESS = ['flac', 'alac', 'wav', 'aiff', 'aif', 'ape', 'wv', 'tta', 'dsf'];
 
 export function isLossless(song: Song): boolean {
@@ -663,22 +677,50 @@ class Player {
 		this.lyricsFor = null;
 	}
 
+	private readHistory(): StoredHistory {
+		try {
+			const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? 'null');
+			if (saved?.v === 2) return saved;
+		} catch {
+			// Damaged: start over below.
+		}
+		// The first version kept whole objects; move them over once.
+		const fresh: StoredHistory = { v: 2, songs: {}, plays: [] };
+		try {
+			const old: HistoryEntry[] = JSON.parse(localStorage.getItem(OLD_HISTORY_KEY) ?? '[]');
+			for (const e of old) {
+				fresh.songs[e.id] ??= [e.title, e.artist, e.album, '', ''];
+				fresh.plays.push([e.id, Math.round(e.at / 1000), Math.round(e.seconds)]);
+			}
+		} catch {
+			// Nothing to move.
+		}
+		return fresh;
+	}
+
 	private logHistory(song: Song) {
 		try {
-			const list: HistoryEntry[] = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
-			list.push({ id: song.id, title: song.title, artist: song.artist ?? '', album: song.album ?? '', seconds: song.duration ?? 0, at: Date.now() });
-			localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-5000)));
+			const h = this.readHistory();
+			h.songs[song.id] = [song.title, song.artist ?? '', song.album ?? '', song.genre ?? '', song.coverArt ?? ''];
+			h.plays.push([song.id, Math.round(Date.now() / 1000), Math.round(song.duration ?? 0)]);
+			if (h.plays.length > MAX_PLAYS) {
+				h.plays = h.plays.slice(-MAX_PLAYS);
+				const used = new Set(h.plays.map((p) => p[0]));
+				for (const id of Object.keys(h.songs)) if (!used.has(id)) delete h.songs[id];
+			}
+			localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
+			localStorage.removeItem(OLD_HISTORY_KEY);
 		} catch {
 			// History is a convenience; losing an entry is harmless.
 		}
 	}
 
 	history(): HistoryEntry[] {
-		try {
-			return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]');
-		} catch {
-			return [];
-		}
+		const h = this.readHistory();
+		return h.plays.map(([id, at, seconds]) => {
+			const [title, artist, album, genre, coverArt] = h.songs[id] ?? ['', '', '', '', ''];
+			return { id, title, artist, album, genre: genre || undefined, coverArt: coverArt || undefined, seconds, at: at * 1000 };
+		});
 	}
 }
 
