@@ -1,5 +1,6 @@
 import { app } from './app.svelte';
 import { player } from './player.svelte';
+import { offline } from './offline.svelte';
 import type { Album, Song } from './types';
 
 export interface MenuItem {
@@ -101,6 +102,7 @@ export function songMenu(song: Song, extra: MenuItem[] = []): MenuItem[] {
 		{ label: '', separator: true },
 		{ label: song.starred ? 'Убрать из избранного' : 'В избранное', icon: 'heart', action: () => player.toggleStar(song) },
 		{ label: 'Добавить в плейлист', icon: 'playlist', children: playlistItems(() => [song]) },
+		...(offline.supported && !offline.done.has(song.id) ? [{ label: 'Скачать', icon: 'download', action: () => offline.downloadSongs([song]) }] : []),
 		{ label: '', separator: true },
 		...(song.albumId ? [{ label: 'Перейти к альбому', icon: 'album', action: () => app.go({ name: 'album', id: song.albumId! }) }] : []),
 		...(song.artistId ? [{ label: 'Перейти к исполнителю', icon: 'artist', action: () => app.go({ name: 'artist', id: song.artistId! }) }] : []),
@@ -123,6 +125,7 @@ export function songsMenu(songs: Song[], extra: MenuItem[] = [], after?: () => v
 		{ label: 'В избранное', icon: 'heart', action: then(() => player.starMany(songs, true)) },
 		{ label: 'Убрать из избранного', icon: 'heart', action: then(() => player.starMany(songs, false)) },
 		{ label: 'Добавить в плейлист', icon: 'playlist', children: playlistItems(() => songs, after) },
+		...(offline.supported ? [{ label: 'Скачать', icon: 'download', action: then(() => offline.downloadSongs(songs)) }] : []),
 		...extra
 	];
 }

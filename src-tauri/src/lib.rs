@@ -1,5 +1,6 @@
 mod audio;
 mod discord;
+mod offline;
 mod updater;
 #[cfg(desktop)]
 mod media;
@@ -22,6 +23,7 @@ struct AppState {
     discord: discord::Discord,
     prefetch: Prefetcher,
     cache_dir: PathBuf,
+    offline: offline::Offline,
 }
 
 #[tauri::command]
@@ -144,6 +146,36 @@ async fn cache_open_dir(app: tauri::AppHandle, state: State<'_, AppState>) -> Re
     app.opener().open_path(state.cache_dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Download these tracks for offline listening, in the background.
+#[tauri::command]
+fn offline_download(state: State<AppState>, tracks: Vec<TrackReq>) {
+    state.offline.add(tracks);
+}
+
+#[tauri::command]
+fn offline_cancel(state: State<AppState>) {
+    state.offline.cancel();
+}
+
+#[tauri::command]
+async fn offline_remove(state: State<'_, AppState>, items: Vec<CacheKey>) -> Result<(), String> {
+    for i in &items {
+        state.offline.remove(&i.cache_key, &i.suffix);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn offline_contains(items: Vec<CacheKey>) -> Result<Vec<bool>, String> {
+    Ok(items.iter().map(|i| offline::find(&i.cache_key, &i.suffix).is_some()).collect())
+}
+
+#[tauri::command]
+async fn offline_usage(state: State<'_, AppState>) -> Result<CacheInfo, String> {
+    let (bytes, files) = state.offline.usage();
+    Ok(CacheInfo { bytes, files, path: String::new() })
+}
+
 #[tauri::command]
 async fn cache_clear(state: State<'_, AppState>) -> Result<(), String> {
     audio::source::clear_cache(&state.cache_dir);
@@ -190,7 +222,11 @@ pub fn run() {
             let discord = discord::Discord::spawn(move |status| {
                 let _ = handle.emit("discord", status);
             });
-            app.manage(AppState { engine, discord, prefetch, cache_dir });
+            let handle = app.handle().clone();
+            let offline = offline::Offline::spawn(app.path().app_data_dir()?.join("offline"), cache_dir.clone(), move |event| {
+                let _ = handle.emit("offline", event);
+            });
+            app.manage(AppState { engine, discord, prefetch, cache_dir, offline });
             #[cfg(desktop)]
             {
                 app.manage(media::Media::default());
@@ -222,6 +258,11 @@ pub fn run() {
             media::media_update,
             safe_insets,
             updater::update_install,
+            offline_download,
+            offline_cancel,
+            offline_remove,
+            offline_contains,
+            offline_usage,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SoSamb0 Music");

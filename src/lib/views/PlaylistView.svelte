@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadButton from '$lib/components/DownloadButton.svelte';
 	import { app, formatDuration, plural } from '$lib/app.svelte';
 	import Hero from '$lib/components/Hero.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -88,6 +89,7 @@
 			{#snippet actions()}
 				<button class="btn primary" onclick={() => player.play(shown)} disabled={!songs.length}><Icon name="play" size={16} />Слушать</button>
 				<button class="btn" onclick={() => player.play(shown, 0, true)} disabled={!songs.length}><Icon name="shuffle" size={16} />Перемешать</button>
+				<DownloadButton kind="playlist" id={p.id} name={p.name} coverArt={p.coverArt ?? songs[0]?.coverArt} {songs} />
 				<button class="btn" onclick={scan} disabled={songs.length < 2} title="Найти треки, которые встречаются в плейлисте больше одного раза"><Icon name="copy" size={16} />Дубликаты</button>
 			{/snippet}
 		</Hero>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadButton from '$lib/components/DownloadButton.svelte';
 	import { app, formatDuration, plural } from '$lib/app.svelte';
 	import Hero from '$lib/components/Hero.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -54,6 +55,7 @@
 			{#snippet actions()}
 				<button class="btn primary" onclick={() => player.play(songs)} disabled={!songs.length}><Icon name="play" size={16} />Слушать</button>
 				<button class="btn" onclick={() => player.play(songs, 0, true)} disabled={!songs.length}><Icon name="shuffle" size={16} />Перемешать</button>
+				<DownloadButton kind="album" id={a.id} name={a.name} artist={a.artist} coverArt={a.coverArt} {songs} />
 				<button class="icon-btn" class:on={starred} onclick={toggleStar} aria-label={starred ? 'Убрать из избранного' : 'В избранное'}>
 					<Icon name={starred ? 'heartFill' : 'heart'} />
 				</button>

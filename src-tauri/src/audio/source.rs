@@ -276,6 +276,10 @@ fn join(map: &HashMap<String, Inflight>, key: &str, reader: bool, keep: bool) ->
 /// `reader` asks for a file handle to stream from; `keep` asks for the download to finish
 /// even when no player is reading it.
 pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, keep: bool) -> Result<Fetch, String> {
+    // A track downloaded for offline listening never needs the network or the cache.
+    if let Some(path) = crate::offline::find(&req.cache_key, &req.suffix) {
+        return Ok(Fetch::Cached(path));
+    }
     let final_path = cached_path(cache_dir, req);
     let key = req.cache_key.clone();
     if let Some(path) = final_path.as_ref().filter(|p| p.is_file()) {

@@ -21,7 +21,8 @@ export type Route =
 	| { name: 'genre'; id: string }
 	| { name: 'search'; q: string }
 	| { name: 'stats' }
-	| { name: 'settings' };
+	| { name: 'settings' }
+	| { name: 'downloads' };
 
 export interface Toast {
 	id: number;

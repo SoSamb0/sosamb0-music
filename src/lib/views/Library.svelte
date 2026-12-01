@@ -8,6 +8,7 @@
 		{ route: { name: 'artists' }, label: 'Исполнители', icon: 'artist' },
 		{ route: { name: 'genres' }, label: 'Жанры', icon: 'genre' },
 		{ route: { name: 'favorites' }, label: 'Избранное', icon: 'heart' },
+		{ route: { name: 'downloads' }, label: 'Загруженное', icon: 'download' },
 		{ route: { name: 'stats' }, label: 'Статистика', icon: 'stats' },
 		{ route: { name: 'settings' }, label: 'Настройки', icon: 'settings' }
 	];

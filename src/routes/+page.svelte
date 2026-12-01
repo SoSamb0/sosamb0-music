@@ -42,6 +42,8 @@
 	import Songs from '$lib/views/Songs.svelte';
 	import SmartView from '$lib/views/SmartView.svelte';
 	import Stats from '$lib/views/Stats.svelte';
+	import Downloads from '$lib/views/Downloads.svelte';
+	import { offline } from '$lib/offline.svelte';
 
 	let titlebar = $state<ReturnType<typeof Titlebar>>();
 	let mobileScrolled = $state(false);
@@ -85,6 +87,7 @@
 			untrack(() => {
 				player.init();
 				queueSync.start();
+				offline.init();
 			});
 	});
 
@@ -195,6 +198,7 @@
 		{:else if route.name === 'settings'}<Settings />
 		{:else if route.name === 'library'}<Library />
 		{:else if route.name === 'playlists'}<Playlists />
+		{:else if route.name === 'downloads'}<Downloads />
 		{/if}
 	{/key}
 {/snippet}
