@@ -461,6 +461,13 @@ class Player {
 		this.onChange?.();
 	}
 
+	/** Before playback starts: make play begin `position` seconds into the current track. */
+	resumeFrom(position: number) {
+		if (this.state !== 'stopped' || !this.current || position < 1) return;
+		this.position = position;
+		this.resumeAt = position;
+	}
+
 	/**
 	 * Replace the queue with one saved elsewhere, positioned at `index` / `position` seconds.
 	 * With `autoplay` it starts right away; otherwise the next press of play starts there.

@@ -7,6 +7,15 @@ import { settings } from './settings.svelte';
 import type { SavedQueue } from './types';
 
 const KNOWN_KEY = 'lumen.queueSync.v1';
+/** What this device itself sent last (a few saves), to recognise its own queue on the server. */
+const SENT_KEY = 'lumen.queueSync.sent.v1';
+
+interface Sent {
+	server: string;
+	current: string;
+	position: number;
+	count: number;
+}
 /** At most this many tracks around the current one are sent. */
 const MAX_TRACKS = 500;
 
@@ -53,6 +62,33 @@ class QueueSync {
 		}
 	}
 
+	private sent(): Sent[] {
+		try {
+			const v = JSON.parse(localStorage.getItem(SENT_KEY) ?? '[]');
+			return Array.isArray(v) ? v : [];
+		} catch {
+			return [];
+		}
+	}
+
+	/**
+	 * Noted before the request goes out: when the app is closed, the save may still reach the server
+	 * while there is no time left to read back its timestamp.
+	 */
+	private noteSent(s: Sent) {
+		try {
+			localStorage.setItem(SENT_KEY, JSON.stringify([s, ...this.sent()].slice(0, 6)));
+		} catch {
+			// Not noted: at worst this device's own queue is offered once.
+		}
+	}
+
+	/** The server's queue is one this device saved itself. */
+	private isOwn(q: SavedQueue): boolean {
+		const server = app.api?.id;
+		return this.sent().some((s) => s.server === server && s.current === q.current && s.count === q.songs.length && Math.abs(s.position - q.position) < 3);
+	}
+
 	/** Start watching (once per app run). Called when a server connection opens. */
 	start() {
 		if (!this.started) {
@@ -91,7 +127,9 @@ class QueueSync {
 			const at = Math.max(0, player.index);
 			const start = Math.max(0, Math.min(at - 100, items.length - MAX_TRACKS));
 			const ids = items.slice(start, start + MAX_TRACKS).map((q) => q.song.id);
-			await api.savePlayQueue(ids, current.id, player.livePosition() * 1000);
+			const position = player.livePosition();
+			this.noteSent({ server: api.id, current: current.id, position, count: ids.length });
+			await api.savePlayQueue(ids, current.id, position * 1000);
 			// Our own save must not come back as an offer: note the server's timestamp for it.
 			const saved = await api.playQueue();
 			if (saved) this.remember(saved.changed);
@@ -114,6 +152,13 @@ class QueueSync {
 			return;
 		}
 		if (!saved || app.api !== api || player.playing) return;
+		// Saved by this very device (say, just before it was closed): nothing to offer. Only pick up
+		// the place in the track, so play continues where it stopped.
+		if (this.isOwn(saved)) {
+			this.remember(saved.changed);
+			if (player.current?.id === saved.current) player.resumeFrom(saved.position);
+			return;
+		}
 		if (saved.changed <= this.known()) return;
 
 		const index = Math.max(0, saved.songs.findIndex((s) => s.id === saved.current));
