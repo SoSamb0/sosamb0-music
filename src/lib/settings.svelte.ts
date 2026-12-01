@@ -77,6 +77,12 @@ export interface Look {
 	npSidebar: boolean;
 	lyricsSize: 's' | 'm' | 'l';
 	lyricsAlign: 'left' | 'center';
+	/** Fill the sung line word by word. */
+	lyricsKaraoke: boolean;
+	/** Show a translation under each line: target language code, '' = off. */
+	lyricsTranslate: string;
+	/** Language picked last, so the lyrics' toggle turns translation back on in it. */
+	lyricsTranslateTo: string;
 	scale: number;
 	animations: boolean;
 	/** Visualiser in the full-screen player. */
@@ -214,6 +220,9 @@ function defaults(): Persisted {
 			npSidebar: true,
 			lyricsSize: 'm',
 			lyricsAlign: 'left',
+			lyricsKaraoke: true,
+			lyricsTranslate: '',
+			lyricsTranslateTo: 'ru',
 			scale: 1,
 			animations: true,
 			vizStyle: 'off',

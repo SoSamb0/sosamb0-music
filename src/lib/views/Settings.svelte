@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { LANGUAGES } from '$lib/translate';
 	import { updates } from '$lib/updates.svelte';
 	import { app } from '$lib/app.svelte';
 	import Icon from '$lib/components/Icon.svelte';
@@ -390,6 +391,24 @@
 					<button class="chip" class:on={look.lyricsAlign === 'left'} onclick={() => setLook('lyricsAlign', 'left')}>По левому краю</button>
 					<button class="chip" class:on={look.lyricsAlign === 'center'} onclick={() => setLook('lyricsAlign', 'center')}>По центру</button>
 				</div>
+			</div>
+			<div class="row sub">
+				<div class="grow">
+					<div class="strong">Караоке</div>
+					<div class="hint">Строка заливается по словам. Где у текста есть пословная разметка — точно, иначе равномерно по длительности строки.</div>
+				</div>
+				<button class="switch" role="switch" aria-checked={look.lyricsKaraoke} aria-label="Караоке" onclick={() => setLook('lyricsKaraoke', !look.lyricsKaraoke)}></button>
+			</div>
+			<div class="row sub">
+				<div class="grow">
+					<div class="strong">Перевод текста</div>
+					<div class="hint">Строки песни отправляются в Google Переводчик. Включается и кнопкой «Перевод» под текстом.</div>
+				</div>
+				<select class="field limit" value={look.lyricsTranslate} aria-label="Язык перевода"
+					onchange={(e) => { const v = e.currentTarget.value; setLook('lyricsTranslate', v); if (v) setLook('lyricsTranslateTo', v); }}>
+					<option value="">Выключен</option>
+					{#each LANGUAGES as [code, name] (code)}<option value={code}>{name}</option>{/each}
+				</select>
 			</div>
 			<div class="row sub">
 				<div class="grow"><div class="strong">Показывать текст в полноэкранном плеере</div></div>

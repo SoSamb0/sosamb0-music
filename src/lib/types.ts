@@ -80,6 +80,8 @@ export interface LyricLine {
 	/** Seconds from the start of the track; undefined for unsynced text. */
 	time?: number;
 	text: string;
+	/** Word timing from "enhanced" LRC (<mm:ss.xx> before each word), when the file has it. */
+	words?: { time: number; text: string }[];
 }
 
 export interface Lyrics {
