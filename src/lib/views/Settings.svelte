@@ -434,7 +434,7 @@
 			<div class="row sub">
 				<div class="grow">
 					<div class="strong">Караоке</div>
-					<div class="hint">Строка заливается по словам. Где у текста есть пословная разметка — точно, иначе равномерно по длительности строки.</div>
+					<div class="hint">Слова заливаются в такт пению, когда у текста есть пословные тайминги. Если их нет, строка просто подсвечивается целиком.</div>
 				</div>
 				<button class="switch" role="switch" aria-checked={look.lyricsKaraoke} aria-label="Караоке" onclick={() => setLook('lyricsKaraoke', !look.lyricsKaraoke)}></button>
 			</div>

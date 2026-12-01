@@ -100,6 +100,8 @@ export const DEFAULT_DISCORD_APP_ID = '1571966119789465711';
 export const ACCENTS = ['#5aa9ff', '#8b7cf6', '#2dd4bf', '#4ade80', '#fbbf24', '#fb923c', '#fb7185', '#e879f9', '#e5e7eb'];
 
 interface Persisted {
+	/** Settings format revision, for one-time changes. */
+	rev?: number;
 	server: ServerConfig | null;
 	demo: boolean;
 	volume: number;
@@ -225,7 +227,7 @@ function defaults(): Persisted {
 			npLyrics: true,
 			npSidebar: true,
 			lyricsSize: 'm',
-			lyricsAlign: 'left',
+			lyricsAlign: 'center',
 			lyricsKaraoke: true,
 			lyricsTranslate: '',
 			lyricsTranslateTo: 'ru',
@@ -238,10 +240,16 @@ function defaults(): Persisted {
 	};
 }
 
+/** Bumped when a stored setting has to be changed once for everyone (see load()). */
+const SETTINGS_REV = 1;
+
 function load(): Persisted {
 	const base = defaults();
 	try {
 		const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+		// 0.3.1: lyrics are centred by default; settings saved before then had left alignment stored.
+		if ((saved.rev ?? 0) < 1 && saved.look) saved.look.lyricsAlign = 'center';
+		saved.rev = SETTINGS_REV;
 		return {
 			...base,
 			...saved,
