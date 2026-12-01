@@ -76,6 +76,12 @@ HTTP/кэш → symphonia → f64 → [ReplayGain] → [ресемплер] → 
 | `src/lib/subsonic.ts` | Клиент Subsonic/OpenSubsonic |
 | `src/lib/player.svelte.ts` | Очередь, транспорт, скробблинг, тексты, предзагрузка, Discord |
 | `src/lib/settings.svelte.ts` | Все настройки (persist в localStorage); EQ: свои пресеты, автопредусиление (`autoPreamp`), профиль на устройство (`deviceChanged`, ключ — имя устройства из сигнального тракта), экспорт в Equalizer APO (`toApo`) |
+| `src/lib/sync.svelte.ts`, `components/ResumeCard.svelte` | «Продолжить на другом устройстве»: savePlayQueue/getPlayQueue (POST), имя клиента `SoSamb0 Music Windows/Android` говорит, откуда очередь; своё сохранение помечается по `changed` сервера |
+| `src/lib/updates.svelte.ts`, `components/UpdateDialog.svelte`, `src-tauri/src/updater.rs` | Обновления из GitHub Releases: ПК качает `…-setup.exe`, сверяет SHA-256 (поле `digest` ассета) и запускает `/P /UPDATE /R`; Android открывает ссылку на APK. Заметки релиза: блок после `**Что нового**` |
+| `src/lib/offline.svelte.ts`, `views/Downloads.svelte`, `src-tauri/src/offline.rs` | Загрузки для офлайна: отдельная папка `app_data/offline` (не кэш), `source::fetch` смотрит туда первым; список треков — в localStorage `lumen.offline.v1` |
+| `src-tauri/src/audio/loudness.rs` | EBU R128 для треков без ReplayGain: меряется в фоне, когда файл целиком на диске; результат `app_data/loudness/<key>.r128`; цель −18 LUFS |
+| `src/lib/translate.ts`, `components/LyricsView.svelte` | Перевод строк (Google gtx, POST, CORS открыт) и караоке: `--p` на активной строке, `--a/--b` на словах; пословная разметка из enhanced LRC (`LyricLine.words`) |
+| `gen/android/…/PlayerWidget.kt`, `res/layout/widget_player.xml` | Виджет Android: данные и кнопки через `MediaBridge` |
 | `src/lib/autoeq.ts` | Поиск профилей наушников AutoEQ: `results/INDEX.md` с raw.githubusercontent (CORS открыт), затем `<модель> ParametricEQ.txt` |
 | `src/lib/eqmath.ts`, `components/EqSpectrum.svelte` | Кривая EQ (зеркало dsp.rs) и живой спектр под ней (полосы как в analyzer.rs: 48, 30 Гц–16 кГц, снимается на выходе — после EQ) |
 | `src/lib/components`, `src/lib/views` | Интерфейс (Svelte 5, runes) |
