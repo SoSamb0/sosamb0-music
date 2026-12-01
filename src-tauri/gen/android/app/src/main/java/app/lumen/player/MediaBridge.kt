@@ -116,6 +116,9 @@ object MediaBridge {
 
   fun token(): MediaSessionCompat.Token? = session?.sessionToken
 
+  /** The player is running and can take commands. */
+  fun ready(): Boolean = session != null
+
   fun send(action: String) {
     try {
       nativeAction(action)
@@ -179,6 +182,8 @@ object MediaBridge {
 
     // The service (and its notification) lives while there is a track; it stays in the
     // foreground only while playing, like other music players.
+    if (metaChanged || prev?.state != next.state) PlayerWidget.refresh(app)
+
     if (hasTrack) {
       if (!started || prev?.state != next.state || metaChanged) PlaybackService.refresh(app)
       started = true
@@ -213,6 +218,7 @@ object MediaBridge {
         cover = bitmap
         info?.let { session?.setMetadata(metadata(it)) }
         PlaybackService.refresh(app)
+        PlayerWidget.refresh(app)
       }
     }
   }
