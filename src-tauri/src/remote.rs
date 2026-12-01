@@ -50,6 +50,8 @@ struct Inner {
 pub struct Remote {
     inner: Arc<Inner>,
     started: Arc<AtomicBool>,
+    http_port: u16,
+    discovery_port: u16,
 }
 
 fn computer_name() -> String {
@@ -73,6 +75,10 @@ fn random_hex(bytes: usize) -> String {
 
 impl Remote {
     pub fn new(emit: impl Fn(RemoteEvent) + Send + Sync + 'static) -> Remote {
+        Remote::with_ports(HTTP_PORT, DISCOVERY_PORT, emit)
+    }
+
+    pub fn with_ports(http_port: u16, discovery_port: u16, emit: impl Fn(RemoteEvent) + Send + Sync + 'static) -> Remote {
         Remote {
             inner: Arc::new(Inner {
                 enabled: AtomicBool::new(false),
@@ -83,6 +89,8 @@ impl Remote {
                 emit: Box::new(emit),
             }),
             started: Arc::new(AtomicBool::new(false)),
+            http_port,
+            discovery_port,
         }
     }
 
@@ -104,7 +112,8 @@ impl Remote {
     }
 
     fn start(&self) -> Result<(), String> {
-        let listener = TcpListener::bind(("0.0.0.0", HTTP_PORT)).map_err(|e| format!("порт {HTTP_PORT} занят: {e}"))?;
+        let (http_port, discovery_port) = (self.http_port, self.discovery_port);
+        let listener = TcpListener::bind(("0.0.0.0", http_port)).map_err(|e| format!("порт {http_port} занят: {e}"))?;
         let inner = self.inner.clone();
         std::thread::Builder::new()
             .name("remote-http".into())
@@ -121,7 +130,7 @@ impl Remote {
             })
             .map_err(|e| e.to_string())?;
 
-        let udp = UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)).map_err(|e| format!("порт {DISCOVERY_PORT} занят: {e}"))?;
+        let udp = UdpSocket::bind(("0.0.0.0", discovery_port)).map_err(|e| format!("порт {discovery_port} занят: {e}"))?;
         let inner = self.inner.clone();
         std::thread::Builder::new()
             .name("remote-discovery".into())
@@ -129,7 +138,7 @@ impl Remote {
                 let mut buf = [0u8; 64];
                 while let Ok((n, from)) = udp.recv_from(&mut buf) {
                     if inner.enabled.load(Ordering::Relaxed) && &buf[..n] == HELLO {
-                        let reply = format!("SOSAMB0 {HTTP_PORT} {}", inner.name);
+                        let reply = format!("SOSAMB0 {http_port} {}", inner.name);
                         let _ = udp.send_to(reply.as_bytes(), from);
                     }
                 }
@@ -247,10 +256,14 @@ pub struct Found {
 
 /// Look for computers running SoSamb0 Music with remote control on, on the local network.
 pub fn discover(wait: Duration) -> Vec<Found> {
+    discover_on(DISCOVERY_PORT, wait)
+}
+
+fn discover_on(discovery_port: u16, wait: Duration) -> Vec<Found> {
     let Ok(sock) = UdpSocket::bind(("0.0.0.0", 0)) else { return vec![] };
     let _ = sock.set_broadcast(true);
     let _ = sock.set_read_timeout(Some(Duration::from_millis(200)));
-    let _ = sock.send_to(HELLO, ("255.255.255.255", DISCOVERY_PORT));
+    let _ = sock.send_to(HELLO, ("255.255.255.255", discovery_port));
     let mut found: Vec<Found> = Vec::new();
     let until = Instant::now() + wait;
     let mut buf = [0u8; 256];
@@ -280,8 +293,12 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
 
+    // Not the real ports: a player on this computer may be serving on those.
+    const TEST_HTTP: u16 = 47900;
+    const TEST_DISCOVERY: u16 = 47901;
+
     fn call(method: &str, path: &str, token: Option<&str>, body: Value) -> (u16, Value) {
-        let mut s = TcpStream::connect(("127.0.0.1", HTTP_PORT)).unwrap();
+        let mut s = TcpStream::connect(("127.0.0.1", TEST_HTTP)).unwrap();
         let text = body.to_string();
         let auth = token.map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
         write!(s, "{method} {path} HTTP/1.1\r\nHost: x\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{text}", text.len()).unwrap();
@@ -296,7 +313,7 @@ mod tests {
     fn pairs_with_the_code_then_takes_commands() {
         let (tx, rx) = mpsc::channel();
         let tx = Mutex::new(tx);
-        let remote = Remote::new(move |e| {
+        let remote = Remote::with_ports(TEST_HTTP, TEST_DISCOVERY, move |e| {
             let _ = tx.lock().unwrap().send(e);
         });
         remote.configure(true, vec![]).unwrap();
@@ -304,7 +321,7 @@ mod tests {
 
         assert_eq!(call("GET", "/state", None, Value::Null).0, 401);
         // The phone's WebView asks before a POST with JSON and a token (CORS preflight).
-        let mut s = TcpStream::connect(("127.0.0.1", HTTP_PORT)).unwrap();
+        let mut s = TcpStream::connect(("127.0.0.1", TEST_HTTP)).unwrap();
         write!(s, "OPTIONS /cmd HTTP/1.1
 Host: x
 Origin: http://tauri.localhost
@@ -335,7 +352,7 @@ Access-Control-Request-Method: POST
         assert!(matches!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), RemoteEvent::Command { action } if action == "next"));
 
         // Discovery on the same machine.
-        let found = discover(Duration::from_millis(600));
-        assert!(found.iter().any(|f| f.port == HTTP_PORT), "not discovered");
+        let found = discover_on(TEST_DISCOVERY, Duration::from_millis(600));
+        assert!(found.iter().any(|f| f.port == TEST_HTTP), "not discovered");
     }
 }
