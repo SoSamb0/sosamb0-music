@@ -690,6 +690,18 @@ class Player {
 		if (ok) app.toast(on ? `В избранное: ${songs.length}` : `Убрано из избранного: ${songs.length}`);
 	}
 
+	/** Give a track 1–5 stars (0 clears), everywhere it appears. */
+	async rate(song: Song, rating: number) {
+		const value = rating || undefined;
+		song.userRating = value;
+		for (const q of this.queue) if (q.song.id === song.id) q.song.userRating = value;
+		const ok = await app.attempt(async () => {
+			await app.api!.setRating(song.id, rating);
+			return true;
+		}, 'Не удалось сохранить оценку');
+		if (ok) app.toast(rating ? `Оценка: ${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}` : 'Оценка убрана');
+	}
+
 	async toggleStar(song: Song) {
 		const on = !song.starred;
 		const value = on ? new Date().toISOString() : undefined;

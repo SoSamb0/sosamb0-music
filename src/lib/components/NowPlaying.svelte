@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Stars from './Stars.svelte';
 	import { app } from '$lib/app.svelte';
 	import { formatQuality, player } from '$lib/player.svelte';
 	import { settings } from '$lib/settings.svelte';
@@ -96,6 +97,7 @@
 				<button class="album ellipsis" onclick={() => song.albumId && app.go({ name: 'album', id: song.albumId })}>
 					{song.album ?? ''}{song.year ? ` · ${song.year}` : ''}
 				</button>
+				<Stars value={song.userRating ?? 0} onchange={(r) => player.rate(song, r)} size={20} />
 				<div class="tags">
 					<span class="badge hi">{formatQuality(song)}</span>
 					{#if player.signal?.bitPerfect}<span class="badge good">Bit-perfect</span>{/if}

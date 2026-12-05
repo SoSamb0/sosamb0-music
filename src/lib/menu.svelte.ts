@@ -102,6 +102,13 @@ export function songMenu(song: Song, extra: MenuItem[] = []): MenuItem[] {
 		{ label: '', separator: true },
 		{ label: song.starred ? 'Убрать из избранного' : 'В избранное', icon: 'heart', action: () => player.toggleStar(song) },
 		{ label: 'Добавить в плейлист', icon: 'playlist', children: playlistItems(() => [song]) },
+		{
+			label: song.userRating ? `Оценка: ${'★'.repeat(song.userRating)}` : 'Оценить',
+			icon: 'star',
+			children: [5, 4, 3, 2, 1]
+				.map((n): MenuItem => ({ label: `${'★'.repeat(n)}${'☆'.repeat(5 - n)}`, icon: song.userRating === n ? 'check' : undefined, action: () => player.rate(song, n) }))
+				.concat(song.userRating ? [{ label: 'Убрать оценку', icon: 'x', action: () => player.rate(song, 0) }] : [])
+		},
 		...(offline.supported && !offline.done.has(song.id) ? [{ label: 'Скачать', icon: 'download', action: () => offline.downloadSongs([song]) }] : []),
 		{ label: '', separator: true },
 		...(song.albumId ? [{ label: 'Перейти к альбому', icon: 'album', action: () => app.go({ name: 'album', id: song.albumId! }) }] : []),

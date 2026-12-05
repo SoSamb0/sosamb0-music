@@ -185,6 +185,10 @@ export class Subsonic implements MusicApi {
 		await this.call(on ? 'star' : 'unstar', { [key]: id });
 	}
 
+	async setRating(id: string, rating: number) {
+		await this.call('setRating', { id, rating: Math.max(0, Math.min(5, Math.round(rating))) });
+	}
+
 	async search(query: string) {
 		const r = (await this.call('search3', { query, songCount: 50, albumCount: 24, artistCount: 12 })).searchResult3 ?? {};
 		return { songs: list<Song>(r.song), albums: list<Album>(r.album), artists: list<Artist>(r.artist) };

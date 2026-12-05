@@ -36,6 +36,7 @@
 	function detail(kind: SmartKind): string {
 		if (kind === 'top') return 'По числу прослушиваний на сервере';
 		if (kind === 'forgotten') return 'Слушали много раз, но не включали больше месяца';
+		if (kind === 'rated') return 'Оценка 4 и 5 звёзд — ставится в меню трека и в плеере';
 		return 'По дате добавления в библиотеку';
 	}
 </script>

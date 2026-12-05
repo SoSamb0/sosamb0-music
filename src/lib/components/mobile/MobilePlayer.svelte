@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Stars from '../Stars.svelte';
 	import { app } from '$lib/app.svelte';
 	import { menu, songHeader, songMenu } from '$lib/menu.svelte';
 	import { formatQuality, player } from '$lib/player.svelte';
@@ -123,6 +124,7 @@
 				<Icon name={song.starred ? 'heartFill' : 'heart'} size={24} />
 			</button>
 		</div>
+		<div class="rating"><Stars value={song.userRating ?? 0} onchange={(r) => player.rate(song, r)} size={22} /></div>
 		<div class="quality">
 			<button class="signal {verdict?.cls ?? ''}" onclick={() => (app.soundOpen = true)}>
 				{#if verdict}<span class="dot"></span>{verdict.text} · {/if}{formatQuality(song)}
@@ -161,6 +163,12 @@
 </div>
 
 <style>
+	.rating {
+		display: flex;
+		justify-content: center;
+		margin-top: -4px;
+	}
+
 	.mp {
 		touch-action: none;
 		position: fixed;

@@ -23,6 +23,8 @@ export interface Song {
 	bitDepth?: number;
 	samplingRate?: number;
 	channelCount?: number;
+	/** 1–5 stars given by the user (OpenSubsonic/Subsonic userRating), absent when unrated. */
+	userRating?: number;
 	starred?: string;
 	replayGain?: ReplayGain;
 	/** How many times it was played (server-wide). */
@@ -140,6 +142,8 @@ export interface MusicApi {
 	songs(query: string, count: number, offset: number): Promise<Song[]>;
 	starred(): Promise<{ songs: Song[]; albums: Album[]; artists: Artist[] }>;
 	star(kind: 'song' | 'album' | 'artist', id: string, on: boolean): Promise<void>;
+	/** 1–5 stars, 0 removes the rating. */
+	setRating(id: string, rating: number): Promise<void>;
 	search(query: string): Promise<{ songs: Song[]; albums: Album[]; artists: Artist[] }>;
 	genres(): Promise<Genre[]>;
 	/** `time`: when the track was played (ms since epoch), for plays sent later. */

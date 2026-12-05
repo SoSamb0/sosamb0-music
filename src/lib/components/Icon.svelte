@@ -44,6 +44,7 @@
 		clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
 		min: '<path d="M5 12h14"/>',
 		max: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+		star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8Z"/>',
 		sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
 		expand: '<path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/>',
 		shrink: '<path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/>',

@@ -52,12 +52,13 @@ class Library {
 
 export const library = new Library();
 
-export type SmartKind = 'top' | 'forgotten' | 'new';
+export type SmartKind = 'top' | 'forgotten' | 'new' | 'rated';
 
 export const SMART: Record<SmartKind, { title: string; icon: string; hint: string }> = {
 	top: { title: 'Самые прослушиваемые', icon: 'flame', hint: 'Треки, которые вы включаете чаще всего' },
 	forgotten: { title: 'Давно не игравшие', icon: 'hourglass', hint: 'Любимое, что вы давно не включали' },
-	new: { title: 'Недавно добавленные', icon: 'sparkle', hint: 'Свежие поступления в библиотеку' }
+	new: { title: 'Недавно добавленные', icon: 'sparkle', hint: 'Свежие поступления в библиотеку' },
+	rated: { title: 'Лучшее по оценкам', icon: 'star', hint: 'Треки с оценкой 4 и 5 звёзд' }
 };
 
 const time = (iso?: string) => (iso ? Date.parse(iso) || 0 : 0);
@@ -74,6 +75,13 @@ export function smartList(kind: SmartKind, songs: Song[], limit: number, localPl
 		return songs
 			.filter((s) => plays(s) > 0)
 			.sort((a, b) => plays(b) - plays(a) || time(b.played) - time(a.played))
+			.slice(0, limit);
+	}
+
+	if (kind === 'rated') {
+		return songs
+			.filter((s) => (s.userRating ?? 0) >= 4)
+			.sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0) || plays(b) - plays(a))
 			.slice(0, limit);
 	}
 
