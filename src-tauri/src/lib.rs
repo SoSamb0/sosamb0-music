@@ -1,4 +1,5 @@
 mod audio;
+mod cast;
 mod discord;
 mod offline;
 mod remote;
@@ -26,6 +27,7 @@ struct AppState {
     cache_dir: PathBuf,
     offline: offline::Offline,
     remote: remote::Remote,
+    cast: std::sync::Arc<cast::Cast>,
 }
 
 #[tauri::command]
@@ -207,6 +209,33 @@ fn remote_address() -> Option<String> {
     Some(sock.local_addr().ok()?.ip().to_string())
 }
 
+/// Network speakers and TVs (UPnP / DLNA) that can play a track themselves.
+#[tauri::command]
+async fn cast_discover(state: State<'_, AppState>) -> Result<Vec<cast::Renderer>, String> {
+    let cast = state.cast.clone();
+    tauri::async_runtime::spawn_blocking(move || cast.discover(std::time::Duration::from_millis(2500))).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn cast_play(state: State<'_, AppState>, id: String, url: String, mime: String, title: String, artist: String, album: String, cover: String, duration: f64) -> Result<(), String> {
+    let cast = state.cast.clone();
+    tauri::async_runtime::spawn_blocking(move || cast.play(&id, &url, &mime, &title, &artist, &album, &cover, duration)).await.map_err(|e| e.to_string())?
+}
+
+/// "pause", "resume", "stop", "seek" (seconds) or "volume" (0..1) on a renderer.
+#[tauri::command]
+async fn cast_control(state: State<'_, AppState>, id: String, action: String, value: f64) -> Result<(), String> {
+    let cast = state.cast.clone();
+    tauri::async_runtime::spawn_blocking(move || cast.control(&id, &action, value)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn cast_status(state: State<'_, AppState>, id: String) -> Result<cast::Status, String> {
+    let cast = state.cast.clone();
+    tauri::async_runtime::spawn_blocking(move || cast.status(&id)).await.map_err(|e| e.to_string())?
+}
+
 /// Save a picture (the year's summary) to the Downloads folder and show it there.
 #[tauri::command]
 async fn save_picture(app: tauri::AppHandle, name: String, bytes: Vec<u8>) -> Result<String, String> {
@@ -281,7 +310,7 @@ pub fn run() {
             let remote = remote::Remote::new(move |event| {
                 let _ = handle.emit("remote", event);
             });
-            app.manage(AppState { engine, discord, prefetch, cache_dir, offline, remote });
+            app.manage(AppState { engine, discord, prefetch, cache_dir, offline, remote, cast: Default::default() });
             #[cfg(desktop)]
             {
                 app.manage(media::Media::default());
@@ -323,6 +352,10 @@ pub fn run() {
             remote_discover,
             remote_address,
             save_picture,
+            cast_discover,
+            cast_play,
+            cast_control,
+            cast_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SoSamb0 Music");

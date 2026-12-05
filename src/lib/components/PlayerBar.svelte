@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { castMenu } from '$lib/cast';
 	import { app } from '$lib/app.svelte';
 	import { menu } from '$lib/menu.svelte';
 	import { formatQuality, player } from '$lib/player.svelte';
@@ -71,6 +72,7 @@
 			<div class="meta">
 				<button class="title ellipsis" onclick={() => song.albumId && app.go({ name: 'album', id: song.albumId })}>{song.title}</button>
 				<button class="artist ellipsis" onclick={() => song.artistId && app.go({ name: 'artist', id: song.artistId })}>{song.artist ?? ''}</button>
+				{#if player.castTarget}<span class="casting ellipsis"><Icon name="cast" size={12} />{player.castTarget.name}</span>{/if}
 			</div>
 			<button class="icon-btn" class:on={!!song.starred} onclick={() => player.toggleStar(song)} aria-label={song.starred ? 'Убрать из избранного' : 'В избранное'}>
 				<Icon name={song.starred ? 'heartFill' : 'heart'} size={17} />
@@ -116,6 +118,7 @@
 		<button class="icon-btn" class:on={settings.data.dsp.enabled} onclick={() => (app.soundOpen = true)} aria-label="Звук и эквалайзер" title="Звук и эквалайзер">
 			<Icon name="sliders" />
 		</button>
+		<button class="icon-btn" class:on={!!player.castTarget} onclick={castMenu} aria-label="Где играть" title={player.castTarget ? `Играет на «${player.castTarget.name}»` : 'Играть на колонке или телевизоре'}><Icon name="cast" /></button>
 		<button class="icon-btn" class:on={sleeping} onclick={sleepMenu} aria-label="Таймер сна" title="Таймер сна"><Icon name="moon" /></button>
 		<div class="volume" onwheel={wheel}>
 			<button class="icon-btn" onclick={toggleMute} aria-label={volume > 0 ? 'Выключить звук' : 'Включить звук'}>
@@ -136,6 +139,16 @@
 </footer>
 
 <style>
+	.casting {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		max-width: 100%;
+		font-size: 11.5px;
+		font-weight: 600;
+		color: var(--accent);
+	}
+
 	.bar {
 		display: grid;
 		grid-template-columns: minmax(180px, 1fr) minmax(320px, 1.4fr) minmax(180px, 1fr);

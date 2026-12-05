@@ -83,6 +83,11 @@ class Player {
 	/** Manual timing correction for the current song, in seconds. */
 	lyricsOffset = $state(0);
 
+	/** Playing on a network speaker or TV (UPnP / DLNA) instead of this device. */
+	castTarget = $state<{ id: string; name: string } | null>(null);
+	private castTimer: ReturnType<typeof setInterval> | undefined;
+	private castPlayed = false;
+
 	sleepUntil = $state<number | null>(null);
 	sleepAfterTrack = $state(false);
 
@@ -138,6 +143,8 @@ class Player {
 	// ----------------------------------------------------------- engine events
 
 	private onEvent(e: EngineEvent) {
+		// While a network device plays, the local engine is stopped and its reports do not apply.
+		if (this.castTarget && (e.type === 'status' || e.type === 'trackStarted' || e.type === 'ended' || e.type === 'viz')) return;
 		switch (e.type) {
 			case 'status': {
 				const now = performance.now();
@@ -467,6 +474,12 @@ class Player {
 		this.position = 0;
 		this.positionAt = performance.now();
 		this.duration = item.song.duration ?? 0;
+		if (this.castTarget) {
+			this.castPlay(item.song);
+			this.loadLyrics(item.song);
+			this.persist();
+			return;
+		}
 		invoke('player_play', { track: this.request(item) });
 		this.syncNext();
 		this.loadLyrics(item.song);
@@ -534,7 +547,8 @@ class Player {
 		} else if (this.state === 'paused') {
 			this.state = 'playing';
 			this.positionAt = performance.now();
-			invoke('player_resume');
+			if (this.castTarget) this.castControl('resume');
+			else invoke('player_resume');
 		} else {
 			this.pause();
 		}
@@ -545,7 +559,8 @@ class Player {
 		if (this.state === 'stopped' || this.state === 'paused') return;
 		this.position = this.livePosition();
 		this.state = 'paused';
-		invoke('player_pause');
+		if (this.castTarget) this.castControl('pause');
+		else invoke('player_pause');
 		this.notifyMedia();
 		this.onChange?.(true);
 	}
@@ -553,7 +568,8 @@ class Player {
 	stop() {
 		this.state = 'stopped';
 		this.position = 0;
-		invoke('player_stop');
+		if (this.castTarget) this.castControl('stop');
+		else invoke('player_stop');
 		this.notifyMedia();
 	}
 
@@ -577,7 +593,8 @@ class Player {
 		const target = Math.max(0, Math.min(seconds, Math.max(0, this.duration - 0.5)));
 		this.position = target;
 		this.positionAt = performance.now();
-		invoke('player_seek', { position: target });
+		if (this.castTarget) this.castControl('seek', target);
+		else invoke('player_seek', { position: target });
 		// Also moves the lock-screen progress bar (and updates Discord).
 		this.notifyMedia();
 		this.onChange?.();
@@ -618,7 +635,110 @@ class Player {
 
 	setVolume(volume: number) {
 		settings.data.volume = Math.max(0, Math.min(1, volume));
-		settings.pushVolume();
+		if (this.castTarget) this.castControl('volume', settings.data.volume);
+		else settings.pushVolume();
+	}
+
+	// ---------------------------------------------------------- network speakers (DLNA)
+
+	private static MIME: Record<string, string> = {
+		flac: 'audio/flac',
+		mp3: 'audio/mpeg',
+		m4a: 'audio/mp4',
+		alac: 'audio/mp4',
+		aac: 'audio/aac',
+		ogg: 'audio/ogg',
+		opus: 'audio/ogg',
+		wav: 'audio/wav',
+		aiff: 'audio/aiff',
+		aif: 'audio/aiff',
+		dsf: 'audio/dsd',
+		wv: 'audio/x-wavpack'
+	};
+
+	private castControl(action: string, value = 0) {
+		const t = this.castTarget;
+		if (t) invoke('cast_control', { id: t.id, action, value }).catch((e) => app.toast(`«${t.name}»: ${e}`, 'error'));
+	}
+
+	private async castPlay(song: Song) {
+		const t = this.castTarget;
+		if (!t) return;
+		this.castPlayed = false;
+		const v = this.variant(song);
+		const url = song.radioUrl ?? v.url;
+		const mime = song.radioUrl ? 'audio/mpeg' : (Player.MIME[(v.suffix || '').toLowerCase()] ?? 'audio/mpeg');
+		try {
+			await invoke('cast_play', {
+				id: t.id,
+				url,
+				mime,
+				title: song.title,
+				artist: song.artist ?? '',
+				album: song.album ?? '',
+				cover: app.api?.coverUrl(song.coverArt, 600) ?? '',
+				duration: song.duration ?? 0
+			});
+			this.notifyMedia();
+		} catch (e) {
+			app.toast(`«${t.name}» не может это воспроизвести: ${e}`, 'error');
+			this.state = 'stopped';
+		}
+	}
+
+	private async castPoll() {
+		const t = this.castTarget;
+		if (!t) return;
+		const s = await invoke<{ state: string; position: number; duration: number }>('cast_status', { id: t.id }).catch(() => null);
+		if (!s || this.castTarget !== t) return;
+		const wasPlaying = this.castPlayed;
+		if (s.duration > 0) this.duration = s.duration;
+		this.position = s.position;
+		this.positionAt = performance.now();
+		if (s.state === 'PLAYING') {
+			this.castPlayed = true;
+			this.state = 'playing';
+		} else if (s.state === 'PAUSED_PLAYBACK') this.state = 'paused';
+		else if (s.state === 'TRANSITIONING') this.state = 'buffering';
+		else if (this.state !== 'paused') {
+			// Stopped after playing: the track ended on the device, go on with the queue.
+			if (wasPlaying && this.state !== 'stopped') {
+				this.castPlayed = false;
+				const i = this.nextIndex();
+				if (i === null) this.state = 'stopped';
+				else this.playAt(i);
+			}
+		}
+		this.maybeScrobble();
+	}
+
+	/** Play on a network device, or (`null`) back on this one, continuing from the same moment. */
+	async castTo(target: { id: string; name: string } | null) {
+		const at = this.livePosition();
+		const wasPlaying = this.playing;
+		const current = this.queue[this.index];
+		if (this.castTarget) {
+			this.castControl('stop');
+			clearInterval(this.castTimer);
+		} else if (this.state !== 'stopped') {
+			invoke('player_stop');
+		}
+		this.castTarget = target;
+		if (target) {
+			this.castTimer = setInterval(() => this.castPoll(), 1000);
+			if (current && (wasPlaying || this.state !== 'stopped')) {
+				this.state = 'loading';
+				await this.castPlay(current.song);
+				// Pick up where it was, once the device has started.
+				if (at > 2 && !current.song.radioUrl) setTimeout(() => this.castTarget === target && this.castControl('seek', at), 1500);
+			}
+			app.toast(`Играет на «${target.name}»`);
+		} else {
+			this.state = 'stopped';
+			this.resumeFrom(at);
+			if (wasPlaying && current) this.toggle();
+			app.toast('Играет на этом устройстве');
+		}
 	}
 
 	toggleShuffle() {

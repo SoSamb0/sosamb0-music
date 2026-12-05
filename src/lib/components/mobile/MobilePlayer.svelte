@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { castMenu } from '$lib/cast';
 	import Stars from '../Stars.svelte';
 	import { app } from '$lib/app.svelte';
 	import { menu, songHeader, songMenu } from '$lib/menu.svelte';
@@ -157,6 +158,7 @@
 		<button class="icon-btn" class:on={settings.data.dsp.enabled} onclick={() => (app.soundOpen = true)} aria-label="Звук и эквалайзер">
 			<Icon name="sliders" size={22} />
 		</button>
+		<button class="icon-btn" class:on={!!player.castTarget} onclick={castMenu} aria-label="Где играть"><Icon name="cast" size={22} /></button>
 		<button class="icon-btn" class:on={sleeping} onclick={sleepMenu} aria-label="Таймер сна"><Icon name="moon" size={22} /></button>
 		<button class="icon-btn" class:on={view === 'queue'} onclick={() => show('queue')} aria-label="Очередь"><Icon name="queue" size={22} /></button>
 	</div>
