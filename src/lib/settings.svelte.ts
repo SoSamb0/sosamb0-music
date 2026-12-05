@@ -83,6 +83,12 @@ export interface Look {
 	lyricsTranslate: string;
 	/** Language picked last, so the lyrics' toggle turns translation back on in it. */
 	lyricsTranslateTo: string;
+	/** Latin spelling under Japanese, Chinese and Korean lines. */
+	lyricsRomaji: boolean;
+	/** A soft glow around the words being sung. */
+	lyricsGlow: boolean;
+	/** Lines away from the sung one are slightly blurred. */
+	lyricsBlur: boolean;
 	scale: number;
 	animations: boolean;
 	/** Visualiser in the full-screen player. */
@@ -234,6 +240,9 @@ function defaults(): Persisted {
 			lyricsKaraoke: true,
 			lyricsTranslate: '',
 			lyricsTranslateTo: 'ru',
+			lyricsRomaji: true,
+			lyricsGlow: false,
+			lyricsBlur: false,
 			scale: 1,
 			animations: true,
 			vizStyle: 'off',

@@ -472,6 +472,27 @@
 			</div>
 			<div class="row sub">
 				<div class="grow">
+					<div class="strong">Латиница для японского, китайского и корейского</div>
+					<div class="hint">Под строкой — как она читается: 忘れといてよ → wasure toite yo. Строки отправляются в Google Переводчик.</div>
+				</div>
+				<button class="switch" role="switch" aria-checked={look.lyricsRomaji} aria-label="Латиница" onclick={() => setLook('lyricsRomaji', !look.lyricsRomaji)}></button>
+			</div>
+			<div class="row sub">
+				<div class="grow">
+					<div class="strong">Свечение поющегося слова</div>
+					<div class="hint">Мягкий свет вокруг слов, которые сейчас поют.</div>
+				</div>
+				<button class="switch" role="switch" aria-checked={look.lyricsGlow} aria-label="Свечение" onclick={() => setLook('lyricsGlow', !look.lyricsGlow)}></button>
+			</div>
+			<div class="row sub">
+				<div class="grow">
+					<div class="strong">Размытие дальних строк</div>
+					<div class="hint">Активная строка резкая, остальные чуть в тумане — тем сильнее, чем дальше.</div>
+				</div>
+				<button class="switch" role="switch" aria-checked={look.lyricsBlur} aria-label="Размытие дальних строк" onclick={() => setLook('lyricsBlur', !look.lyricsBlur)}></button>
+			</div>
+			<div class="row sub">
+				<div class="grow">
 					<div class="strong">Перевод текста</div>
 					<div class="hint">Строки песни отправляются в Google Переводчик. Включается и кнопкой «Перевод» под текстом.</div>
 				</div>

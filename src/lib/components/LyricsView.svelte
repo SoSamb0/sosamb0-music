@@ -2,7 +2,7 @@
 	import { activeLine } from '$lib/lyrics';
 	import { player } from '$lib/player.svelte';
 	import { settings } from '$lib/settings.svelte';
-	import { translateLines, type Translation } from '$lib/translate';
+	import { needsRomanization, romanizeLines, translateLines, type Translation } from '$lib/translate';
 	import type { LyricLine, LyricWord } from '$lib/types';
 	import Icon from './Icon.svelte';
 
@@ -138,6 +138,38 @@
 		return t && t.toLowerCase() !== lyrics?.lines[i]?.text.trim().toLowerCase() ? t : '';
 	}
 
+	// ------------------------------------------------------------- transliteration
+
+	let romaji = $state<string[] | null>(null);
+	const canRomanize = $derived(!!lyrics && needsRomanization(lyrics.lines.map((l) => l.text)));
+
+	$effect(() => {
+		const l = lyrics;
+		const song = player.current;
+		const on = look.lyricsRomaji && canRomanize;
+		romaji = null;
+		if (!l || !song || !on) return;
+		let stale = false;
+		romanizeLines(song.id, l.lines.map((x) => x.text)).then((r) => {
+			if (!stale) romaji = r;
+		});
+		return () => {
+			stale = true;
+		};
+	});
+
+	function toggleRomaji() {
+		settings.data.look.lyricsRomaji = !look.lyricsRomaji;
+		settings.save();
+	}
+
+	/** Blur for a line by how far it is from the sung one (the "blur far lines" option). */
+	function blurOf(i: number): string | undefined {
+		if (!look.lyricsBlur || active < 0) return undefined;
+		const d = Math.min(4, Math.abs(i - active));
+		return d ? `blur(${(d * 0.7).toFixed(1)}px)` : undefined;
+	}
+
 	function toggleTranslate() {
 		settings.data.look.lyricsTranslate = target ? '' : look.lyricsTranslateTo || 'ru';
 		settings.save();
@@ -150,7 +182,7 @@
 	}
 </script>
 
-<div class="lyrics size-{settings.data.look.lyricsSize}" class:large class:center={settings.data.look.lyricsAlign === 'center'}>
+<div class="lyrics size-{settings.data.look.lyricsSize}" class:large class:center={settings.data.look.lyricsAlign === 'center'} class:glow={look.lyricsGlow}>
 	{#if player.lyricsLoading}
 		<div class="empty"><span class="spinner"></span></div>
 	{:else if !lyrics || lyrics.lines.length === 0}
@@ -174,7 +206,7 @@
 					{@const fill = karaoke && !!line.words?.length}
 					<!-- The same element before, while and after the line is sung: only the fill is added, so nothing
 					     around it moves when it becomes active. -->
-					<button class="line" class:active={i === active} class:past={i < active} class:karaoke={fill && i === active} data-i={i} onclick={() => seekTo(line.time)}>
+					<button class="line" class:active={i === active} class:past={i < active} class:karaoke={fill && i === active} style:filter={blurOf(i)} data-i={i} onclick={() => seekTo(line.time)}>
 						{#if fill}
 							{#each line.words! as w, k (k)}{@const [word, space] = split(w.text)}<span class="w">{word}{#if i === active}<span class="clip" aria-hidden="true"><span class="lit">{word}</span></span>{/if}</span>{space}{/each}
 						{:else}
@@ -189,16 +221,20 @@
 								{/if}
 							</span>
 						{/if}
+						{#if romaji?.[i]}<span class="romaji">{romaji[i]}</span>{/if}
 						{#if tr}<span class="tr">{tr}</span>{/if}
 					</button>
 				{:else}
-					<p class="line plain">{line.text}{#if tr}<span class="tr">{tr}</span>{/if}</p>
+					<p class="line plain">{line.text}{#if romaji?.[i]}<span class="romaji">{romaji[i]}</span>{/if}{#if tr}<span class="tr">{tr}</span>{/if}</p>
 				{/if}
 			{/each}
 			<div class="pad"></div>
 		</div>
 		<div class="tools">
 			<span class="faint">{lyrics.source === 'lrclib' ? 'LRCLIB' : lyrics.source === 'qobuzify' ? 'Qobuzify' : 'С сервера'}{lyrics.synced ? (lyrics.lines.some((l) => l.words?.length) ? ' · слово в слово' : '') : ' · без синхронизации'}</span>
+			{#if canRomanize}
+				<button class="chip tiny" class:on={look.lyricsRomaji} onclick={toggleRomaji} title="Латиница под строкой">Латиница</button>
+			{/if}
 			<button class="chip tiny" class:on={!!target} onclick={toggleTranslate} title="Перевод строк (Google Переводчик)">
 				Перевод{target && translation?.from === target ? ' · уже на этом языке' : ''}
 			</button>
@@ -302,6 +338,35 @@
 		color: #fff;
 		transform: translateX(100%);
 		will-change: transform;
+	}
+
+	.romaji {
+		display: block;
+		margin-top: 2px;
+		font-size: 0.6em;
+		font-weight: 500;
+		font-style: italic;
+		letter-spacing: 0.01em;
+		color: rgb(255 255 255 / 0.55);
+	}
+
+	.line.active .romaji {
+		color: rgb(255 255 255 / 0.8);
+	}
+
+	/* The "glow" option: a soft light around what is being sung. */
+	.glow .line.active:not(.karaoke),
+	.glow .lit {
+		text-shadow:
+			0 0 14px rgb(255 255 255 / 0.55),
+			0 0 30px rgb(var(--accent-rgb) / 0.45);
+	}
+
+	.line {
+		transition:
+			color 0.35s,
+			transform 0.35s var(--ease),
+			filter 0.45s;
 	}
 
 	/* Background vocals: smaller, under the line. */

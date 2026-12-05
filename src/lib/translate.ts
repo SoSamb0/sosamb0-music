@@ -72,3 +72,48 @@ async function run(lines: string[], target: string): Promise<Translation | null>
 	await flush();
 	return { from, lines: out };
 }
+
+// ------------------------------------------------------------------ transliteration
+
+/** Scripts worth spelling out in Latin letters: Japanese, Chinese, Korean. */
+const NON_LATIN = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+const SEP = ' \u2042 ';
+
+export function needsRomanization(lines: string[]): boolean {
+	return lines.some((l) => NON_LATIN.test(l));
+}
+
+const romanCache = new Map<string, Promise<string[] | null>>();
+
+/**
+ * Latin spelling of each line ("忘れといてよ" -> "wasure toite yo"), '' for lines that need none.
+ * One request per song: lines are joined with a mark the service keeps, then split back.
+ */
+export function romanizeLines(key: string, lines: string[]): Promise<string[] | null> {
+	let job = romanCache.get(key);
+	if (!job) {
+		job = romanize(lines).catch(() => null);
+		romanCache.set(key, job);
+		job.then((r) => r ?? romanCache.delete(key));
+	}
+	return job;
+}
+
+async function romanize(lines: string[]): Promise<string[] | null> {
+	const idx = lines.map((l, i) => (NON_LATIN.test(l) ? i : -1)).filter((i) => i >= 0);
+	if (!idx.length) return null;
+	const out = lines.map(() => '');
+	for (let start = 0; start < idx.length; start += 40) {
+		const batch = idx.slice(start, start + 40);
+		const body = new URLSearchParams({ q: batch.map((i) => lines[i].replaceAll('\u2042', ' ').trim()).join(SEP) });
+		const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=rm', { method: 'POST', body });
+		if (!r.ok) return null;
+		const data = await r.json();
+		const parts = data?.[0];
+		const text: string = Array.isArray(parts) ? (parts[parts.length - 1]?.[3] ?? '') : '';
+		const got = text.split('\u2042').map((t) => t.trim());
+		// If the service merged lines, leave this batch out rather than misalign it.
+		if (got.length === batch.length) batch.forEach((i, k) => (out[i] = got[k].charAt(0).toLowerCase() + got[k].slice(1)));
+	}
+	return out;
+}
