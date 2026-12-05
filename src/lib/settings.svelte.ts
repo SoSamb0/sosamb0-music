@@ -125,6 +125,8 @@ interface Persisted {
 	/** By device name as the engine reports it. */
 	deviceProfiles: Record<string, DeviceProfile>;
 	lrclib: boolean;
+	/** Stream bitrate in kbit/s (MP3 from the server), 0 = the original file. */
+	stream: { wifi: number; mobile: number; downloads: number };
 	/** Look for word-by-word timed lyrics on Qobuzify. */
 	lyricsWords: boolean;
 	/** Keep the queue on the server so another device can continue it. */
@@ -204,6 +206,7 @@ function defaults(): Persisted {
 		eqPerDevice: false,
 		deviceProfiles: {},
 		lrclib: true,
+		stream: { wifi: 0, mobile: 192, downloads: 0 },
 		lyricsWords: true,
 		syncQueue: true,
 		autoUpdate: true,
@@ -259,6 +262,7 @@ function load(): Persisted {
 			cache: { ...base.cache, ...saved.cache },
 			discord: { ...base.discord, ...saved.discord },
 			remote: { ...base.remote, ...saved.remote },
+			stream: { ...base.stream, ...saved.stream },
 			look: { ...base.look, ...saved.look },
 			home: homeLayout(saved.home)
 		};

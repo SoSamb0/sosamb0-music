@@ -85,6 +85,20 @@
 		app.logout();
 	}
 
+	const QUALITIES: [number, string][] = [
+		[0, 'Оригинал'],
+		[320, 'MP3 320'],
+		[256, 'MP3 256'],
+		[192, 'MP3 192'],
+		[128, 'MP3 128'],
+		[96, 'MP3 96']
+	];
+	const STREAM_ROWS: ['wifi' | 'mobile' | 'downloads', string, string][] = [
+		['wifi', isMobile ? 'По Wi-Fi' : 'Воспроизведение', 'Оригинал — файл как есть, без потерь и пересжатия. Иначе сервер на лету сжимает трек в MP3.'],
+		...(isMobile ? [['mobile', 'По мобильному интернету', 'Меньше трафика: 192 кбит/с — около 1,4 МБ в минуту против 5–10 МБ у FLAC.'] as ['mobile', string, string]] : []),
+		['downloads', 'Загрузки для офлайна', 'В каком виде скачивать альбомы и плейлисты. Уже скачанное не меняется.']
+	];
+
 	const SHORTCUTS = [
 		['Пробел', 'Играть / пауза'],
 		['Ctrl + → / ←', 'Следующий / предыдущий трек'],
@@ -132,6 +146,24 @@
 	</section>
 
 	<section>
+		<h2>Качество потока</h2>
+		<div class="card">
+			{#each STREAM_ROWS as [key, title, hint] (key)}
+				<div class="row">
+					<div class="grow">
+						<div class="strong">{title}</div>
+						<div class="hint">{hint}</div>
+					</div>
+					<select class="field limit" value={String(data.stream[key])} aria-label={title}
+						onchange={(e) => { data.stream[key] = Number(e.currentTarget.value); settings.save(); player.syncPrefetch(); }}>
+						{#each QUALITIES as [v, label] (v)}<option value={String(v)}>{label}</option>{/each}
+					</select>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	<section>
 		<h2>Тексты и скробблинг</h2>
 		<div class="card">
 			<div class="row">
@@ -151,7 +183,7 @@
 			<div class="row">
 				<div class="grow">
 					<div class="strong">Скробблинг</div>
-					<div class="hint">Прослушивания передаются в Navidrome, а он — в Last.fm и ListenBrainz, если они подключены в его настройках.</div>
+					<div class="hint">Прослушивания передаются в Navidrome, а он — в Last.fm и ListenBrainz, если они подключены в его настройках. Без связи с сервером они копятся на устройстве и отправляются позже, с настоящим временем.</div>
 				</div>
 				<button class="switch" role="switch" aria-checked={data.scrobble} aria-label="Скробблинг" onclick={() => toggle('scrobble')}></button>
 			</div>

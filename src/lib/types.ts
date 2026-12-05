@@ -142,10 +142,12 @@ export interface MusicApi {
 	star(kind: 'song' | 'album' | 'artist', id: string, on: boolean): Promise<void>;
 	search(query: string): Promise<{ songs: Song[]; albums: Album[]; artists: Artist[] }>;
 	genres(): Promise<Genre[]>;
-	scrobble(id: string, submission: boolean): Promise<void>;
+	/** `time`: when the track was played (ms since epoch), for plays sent later. */
+	scrobble(id: string, submission: boolean, time?: number): Promise<void>;
 	savePlayQueue(ids: string[], current: string | undefined, positionMs: number): Promise<void>;
 	playQueue(): Promise<SavedQueue | null>;
 	lyrics(song: Song): Promise<Lyrics | null>;
 	coverUrl(id: string | undefined, size?: number): string;
-	streamUrl(song: Song): string;
+	/** The original file, or (with `maxKbps`) an MP3 the server transcodes on the fly. */
+	streamUrl(song: Song, maxKbps?: number): string;
 }

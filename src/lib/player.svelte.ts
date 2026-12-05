@@ -43,6 +43,13 @@ const OLD_HISTORY_KEY = 'lumen.history.v1';
 const MAX_PLAYS = 50_000;
 const LOSSLESS = ['flac', 'alac', 'wav', 'aiff', 'aif', 'ape', 'wv', 'tta', 'dsf'];
 
+/** On a phone's mobile data connection (where the browser engine can tell). */
+export function onMobileData(): boolean {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const c = (navigator as any).connection;
+	return !!c && (c.type === 'cellular' || c.saveData === true);
+}
+
 export function isLossless(song: Song): boolean {
 	return LOSSLESS.includes((song.suffix ?? '').toLowerCase());
 }
@@ -112,9 +119,11 @@ class Player {
 			this.started = true;
 			onEngineEvent((e) => this.onEvent(e));
 			listen<CacheEvent>('cache', (e) => this.onCacheEvent(e));
+			window.addEventListener('online', () => this.flushScrobbles());
 		}
 		// Demo and real servers use different engines, so settings are sent again each time.
 		this.restore();
+		this.flushScrobbles();
 		settings.pushAll();
 	}
 
@@ -208,13 +217,83 @@ class Player {
 		if (settings.data.scrobble) app.api?.scrobble(song.id, false).catch(() => {});
 	}
 
+	// ---------------------------------------------------------- offline scrobbling
+	// A play that cannot reach the server (no connection, server down) is kept on the device with
+	// its real time and sent as soon as the server answers again.
+
+	private scrobbleKey() {
+		return `lumen.scrobbleQueue.${app.api?.id ?? 'x'}`;
+	}
+
+	private pendingScrobbles(): [string, number][] {
+		try {
+			return JSON.parse(localStorage.getItem(this.scrobbleKey()) ?? '[]');
+		} catch {
+			return [];
+		}
+	}
+
+	private storeScrobbles(list: [string, number][]) {
+		try {
+			if (list.length) localStorage.setItem(this.scrobbleKey(), JSON.stringify(list.slice(-5000)));
+			else localStorage.removeItem(this.scrobbleKey());
+		} catch {
+			// Storage full: these plays are lost, as before offline scrobbling existed.
+		}
+	}
+
+	/** Plays waiting to be sent. */
+	get unsentScrobbles(): number {
+		return this.pendingScrobbles().length;
+	}
+
+	private async submitScrobble(id: string, at: number) {
+		const api = app.api;
+		if (!api) return;
+		try {
+			await api.scrobble(id, true, at);
+			this.flushScrobbles();
+		} catch {
+			this.storeScrobbles([...this.pendingScrobbles(), [id, at]]);
+		}
+	}
+
+	private flushing = false;
+
+	/** Send plays kept while offline, oldest first; stops at the first failure. */
+	async flushScrobbles() {
+		const api = app.api;
+		if (!api || this.flushing || settings.data.demo) return;
+		let list = this.pendingScrobbles();
+		if (!list.length) return;
+		this.flushing = true;
+		try {
+			while (list.length) {
+				const [id, at] = list[0];
+				try {
+					await api.scrobble(id, true, at);
+				} catch (e) {
+					// The server refused this one (deleted track…): drop it rather than block the rest.
+					if (e instanceof Error && !/недоступен/.test(e.message)) list = list.slice(1);
+					else break;
+					continue;
+				}
+				list = list.slice(1);
+				this.storeScrobbles(list);
+			}
+			this.storeScrobbles(list);
+		} finally {
+			this.flushing = false;
+		}
+	}
+
 	private maybeScrobble() {
 		const song = this.current;
 		if (!song || this.scrobbled || !this.duration) return;
 		// Last.fm rule: half the track or four minutes, whichever comes first.
 		if (this.listened < Math.min(this.duration / 2, 240)) return;
 		this.scrobbled = true;
-		if (settings.data.scrobble) app.api?.scrobble(song.id, true).catch(() => {});
+		if (settings.data.scrobble) this.submitScrobble(song.id, Date.now());
 		this.logHistory(song);
 	}
 
@@ -252,8 +331,30 @@ class Player {
 
 	// ---------------------------------------------------------------- transport
 
+	/** Hook from the offline store: the downloaded copy of a track, which always wins. */
+	offlineFile: ((song: Song) => { cacheKey: string; suffix: string } | null) | null = null;
+
+	/**
+	 * Which file to fetch for a track: the original, or a smaller MP3 when a bitrate limit applies
+	 * (mobile data, or the download setting). Each version is cached under its own key, so a
+	 * transcoded copy is never mistaken for the lossless one.
+	 */
+	variant(song: Song, purpose: 'play' | 'download' = 'play'): { url: string; cacheKey: string; suffix: string; kbps: number } {
+		const s = settings.data.stream;
+		let kbps = purpose === 'download' ? s.downloads : onMobileData() ? s.mobile : s.wifi;
+		// Already that small (an MP3 at 128 kbit/s, say): transcoding would only lose quality.
+		if (kbps && song.bitRate && song.bitRate <= kbps) kbps = 0;
+		const base = `${app.api?.id ?? 'x'}_${song.id}`;
+		return {
+			url: app.api?.streamUrl(song, kbps || undefined) ?? '',
+			cacheKey: kbps ? `${base}~mp3_${kbps}` : base,
+			suffix: kbps ? 'mp3' : (song.suffix ?? ''),
+			kbps
+		};
+	}
+
 	cacheKey(song: Song): string {
-		return `${app.api?.id ?? 'x'}_${song.id}`;
+		return this.offlineFile?.(song)?.cacheKey ?? this.variant(song).cacheKey;
 	}
 
 	private onCacheEvent(e: CacheEvent) {
@@ -284,7 +385,10 @@ class Player {
 			return invoke('cache_prefetch', { tracks: [], limitMb });
 		}
 		const flags = await invoke<boolean[]>('cache_contains', {
-			items: items.map((q) => ({ cacheKey: this.cacheKey(q.song), suffix: q.song.suffix ?? '' }))
+			items: items.map((q) => {
+				const v = this.offlineFile?.(q.song) ?? this.variant(q.song);
+				return { cacheKey: v.cacheKey, suffix: v.suffix };
+			})
 		}).catch(() => undefined);
 		this.cached.clear();
 		flags?.forEach((on, i) => on && this.cached.add(this.cacheKey(items[i].song)));
@@ -309,11 +413,14 @@ class Player {
 
 	private request(item: QueueItem): TrackReq {
 		const song = item.song;
+		const v = this.variant(song);
+		// A downloaded copy plays from disk whatever the stream setting says.
+		const off = this.offlineFile?.(song);
 		return {
 			token: item.token,
-			url: app.api?.streamUrl(song) ?? '',
-			cacheKey: this.cacheKey(song),
-			suffix: song.suffix ?? '',
+			url: v.url,
+			cacheKey: off?.cacheKey ?? v.cacheKey,
+			suffix: off?.suffix ?? v.suffix,
 			duration: song.duration ?? 0,
 			albumId: song.albumId ?? '',
 			replayGain: { ...(song.replayGain ?? {}) },

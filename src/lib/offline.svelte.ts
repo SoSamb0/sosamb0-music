@@ -27,6 +27,8 @@ interface Stored {
 	collections: OfflineCollection[];
 	/** Tracks downloaded on their own, not as part of an album or playlist. */
 	loose: string[];
+	/** Which file each track was downloaded as (original or a smaller MP3). */
+	files?: Record<string, { cacheKey: string; suffix: string }>;
 }
 
 type OfflineEvent =
@@ -39,6 +41,8 @@ class Offline {
 	songs = $state<Record<string, Song>>({});
 	collections = $state<OfflineCollection[]>([]);
 	loose = $state<string[]>([]);
+	/** Which file each track was downloaded as. */
+	private files: Record<string, { cacheKey: string; suffix: string }> = {};
 	/** Song ids whose file is on disk. */
 	done = new SvelteSet<string>();
 	/** Song ids waiting or downloading. */
@@ -54,12 +58,16 @@ class Offline {
 	}
 
 	private key(song: Song) {
-		return { cacheKey: player.cacheKey(song), suffix: song.suffix ?? '' };
+		const known = this.files[song.id];
+		if (known) return known;
+		const v = player.variant(song, 'download');
+		return { cacheKey: v.cacheKey, suffix: v.suffix };
 	}
 
 	private idOfKey(key: string): string | undefined {
 		const prefix = `${this.server}_`;
-		return key.startsWith(prefix) ? key.slice(prefix.length) : undefined;
+		// A transcoded download's key ends in "~mp3_192".
+		return key.startsWith(prefix) ? key.slice(prefix.length).split('~')[0] : undefined;
 	}
 
 	/** Load what was downloaded for the connected server. Called when a connection opens. */
@@ -67,6 +75,7 @@ class Offline {
 		if (!this.started) {
 			this.started = true;
 			listen<OfflineEvent>('offline', (e) => this.onEvent(e));
+			player.offlineFile = (song) => (this.done.has(song.id) ? (this.files[song.id] ?? null) : null);
 		}
 		this.server = app.api?.id ?? '';
 		this.done.clear();
@@ -77,10 +86,12 @@ class Offline {
 			this.songs = mine?.songs ?? {};
 			this.collections = mine?.collections ?? [];
 			this.loose = mine?.loose ?? [];
+			this.files = mine?.files ?? {};
 		} catch {
 			this.songs = {};
 			this.collections = [];
 			this.loose = [];
+			this.files = {};
 		}
 		const list = Object.values(this.songs);
 		if (!list.length || !this.supported) return;
@@ -93,7 +104,12 @@ class Offline {
 		});
 		const present = await invoke<boolean[]>('offline_contains', { items: list.map((s) => this.key(s)) }).catch(() => [] as boolean[]);
 		const missing: Song[] = [];
-		list.forEach((s, i) => (present?.[i] ? this.done.add(s.id) : missing.push(s)));
+		list.forEach((s, i) => {
+			if (!present?.[i]) return missing.push(s);
+			this.done.add(s.id);
+			// Downloads from before stream quality existed are the original files.
+			this.files[s.id] ??= this.key(s);
+		});
 		// Downloads cut short last time carry on.
 		if (missing.length) this.queue(missing);
 	}
@@ -101,7 +117,7 @@ class Offline {
 	private save() {
 		try {
 			const all: Stored[] = JSON.parse(localStorage.getItem(KEY) ?? '[]').filter((s: Stored) => s.server !== this.server);
-			all.push({ server: this.server, songs: $state.snapshot(this.songs), collections: $state.snapshot(this.collections), loose: $state.snapshot(this.loose) });
+			all.push({ server: this.server, songs: $state.snapshot(this.songs), collections: $state.snapshot(this.collections), loose: $state.snapshot(this.loose), files: this.files });
 			localStorage.setItem(KEY, JSON.stringify(all));
 		} catch {
 			app.toast('Не хватает места, чтобы запомнить список загрузок', 'error');
@@ -132,12 +148,16 @@ class Offline {
 		const todo = songs.filter((s) => !this.done.has(s.id) && !this.pending.has(s.id));
 		if (!todo.length) return;
 		todo.forEach((s) => this.pending.add(s.id));
+		// Each track in the version the download setting asks for (original or a smaller MP3).
+		const versions = todo.map((s) => player.variant(s, 'download'));
+		todo.forEach((s, i) => (this.files[s.id] = { cacheKey: versions[i].cacheKey, suffix: versions[i].suffix }));
+		this.save();
 		invoke('offline_download', {
-			tracks: todo.map((s) => ({
+			tracks: todo.map((s, i) => ({
 				token: 0,
-				url: app.api?.streamUrl(s) ?? '',
-				cacheKey: player.cacheKey(s),
-				suffix: s.suffix ?? '',
+				url: versions[i].url,
+				cacheKey: versions[i].cacheKey,
+				suffix: versions[i].suffix,
 				duration: s.duration ?? 0,
 				albumId: s.albumId ?? '',
 				replayGain: {}
@@ -220,6 +240,7 @@ class Offline {
 		const gone = Object.values(this.songs).filter((s) => !keep.has(s.id));
 		if (gone.length) invoke('offline_remove', { items: gone.map((s) => this.key(s)) });
 		for (const s of gone) {
+			delete this.files[s.id];
 			delete this.songs[s.id];
 			this.done.delete(s.id);
 			this.pending.delete(s.id);

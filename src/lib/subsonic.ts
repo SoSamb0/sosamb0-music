@@ -194,8 +194,8 @@ export class Subsonic implements MusicApi {
 		return list((await this.call('getGenres')).genres?.genre);
 	}
 
-	async scrobble(id: string, submission: boolean) {
-		await this.call('scrobble', { id, submission, time: Date.now() });
+	async scrobble(id: string, submission: boolean, time = Date.now()) {
+		await this.call('scrobble', { id, submission, time });
 	}
 
 	async savePlayQueue(ids: string[], current: string | undefined, positionMs: number) {
@@ -263,8 +263,10 @@ export class Subsonic implements MusicApi {
 		return this.url('getCoverArt', { id, size });
 	}
 
-	streamUrl(song: Song): string {
-		// format=raw: the server sends the original file, untouched. Never transcoded.
+	streamUrl(song: Song, maxKbps?: number): string {
+		// format=raw: the server sends the original file, untouched. A bitrate asks for a smaller MP3
+		// (on mobile data); the player's decoder handles MP3 everywhere.
+		if (maxKbps) return this.url('stream', { id: song.id, format: 'mp3', maxBitRate: maxKbps });
 		return this.url('stream', { id: song.id, format: 'raw' });
 	}
 }
