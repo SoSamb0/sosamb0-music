@@ -299,6 +299,12 @@ class Player {
 
 	private async loadLyrics(song: Song) {
 		if (this.lyricsFor === song.id) return;
+		if (song.radioUrl) {
+			this.lyricsFor = song.id;
+			this.lyrics = null;
+			this.lyricsLoading = false;
+			return;
+		}
 		this.lyricsFor = song.id;
 		this.lyrics = null;
 		this.lyricsLoading = true;
@@ -401,6 +407,7 @@ class Player {
 		if (ahead > 0) order = order.slice(0, ahead + 1);
 		const seen = new Set<string>();
 		const tracks = order
+			.filter((q) => !q.song.radioUrl)
 			.filter((q) => {
 				const key = this.cacheKey(q.song);
 				if (this.cached.has(key) || seen.has(key)) return false;
@@ -413,6 +420,9 @@ class Player {
 
 	private request(item: QueueItem): TrackReq {
 		const song = item.song;
+		if (song.radioUrl) {
+			return { token: item.token, url: song.radioUrl, cacheKey: '', suffix: '', duration: 0, albumId: '', replayGain: {}, live: true };
+		}
 		const v = this.variant(song);
 		// A downloaded copy plays from disk whatever the stream setting says.
 		const off = this.offlineFile?.(song);
@@ -465,6 +475,11 @@ class Player {
 
 	private wrap(songs: Song[]): QueueItem[] {
 		return songs.map((song) => ({ token: this.nextToken++, song }));
+	}
+
+	/** Tune in to an internet radio station. */
+	playRadio(station: { id: string; name: string; streamUrl: string; homePageUrl?: string }) {
+		this.play([{ id: `radio:${station.id}`, title: station.name, artist: 'Интернет-радио', album: station.homePageUrl ?? '', radioUrl: station.streamUrl, duration: 0 }]);
 	}
 
 	/** Replace the queue and start playing at `start`. */

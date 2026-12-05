@@ -226,6 +226,7 @@ export class DemoApi implements MusicApi {
 		);
 
 	scrobble = () => delay(undefined);
+	radioStations = () => delay([]);
 	artistInfo = () => delay(null);
 	setRating = () => delay(undefined);
 

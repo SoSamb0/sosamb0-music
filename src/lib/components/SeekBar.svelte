@@ -58,6 +58,9 @@
 	}
 </script>
 
+{#if player.current?.radioUrl}
+	<div class="seek live"><span class="onair"><span class="dot"></span>В эфире</span><span class="time tnum">{formatTime(shown)}</span></div>
+{:else}
 <div class="seek">
 	{#if showTimes}<span class="time tnum">{formatTime(shown)}</span>{/if}
 	<div
@@ -89,8 +92,41 @@
 	</div>
 	{#if showTimes}<span class="time tnum right">{formatTime(duration)}</span>{/if}
 </div>
+{/if}
 
 <style>
+	.seek.live {
+		justify-content: center;
+		font-size: 12px;
+	}
+
+	.onair {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 2px 10px;
+		border-radius: 999px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: #ff6b6b;
+		background: rgb(255 107 107 / 0.12);
+	}
+
+	.onair .dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: currentColor;
+		animation: onair 1.6s ease-in-out infinite;
+	}
+
+	@keyframes onair {
+		50% {
+			opacity: 0.3;
+		}
+	}
+
 	.seek {
 		display: flex;
 		align-items: center;

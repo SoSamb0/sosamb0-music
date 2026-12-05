@@ -1,7 +1,7 @@
 import { md5 } from './md5';
 import { parseLrc } from './lyrics';
 import { isMobile } from './platform';
-import type { Album, AlbumListType, Artist, ArtistInfo, Genre, Lyrics, MusicApi, Playlist, SavedQueue, Song } from './types';
+import type { Album, AlbumListType, Artist, ArtistInfo, Genre, Lyrics, MusicApi, Playlist, RadioStation, SavedQueue, Song } from './types';
 
 export interface ServerConfig {
 	url: string;
@@ -208,6 +208,10 @@ export class Subsonic implements MusicApi {
 	async search(query: string) {
 		const r = (await this.call('search3', { query, songCount: 50, albumCount: 24, artistCount: 12 })).searchResult3 ?? {};
 		return { songs: list<Song>(r.song), albums: list<Album>(r.album), artists: list<Artist>(r.artist) };
+	}
+
+	async radioStations(): Promise<RadioStation[]> {
+		return list<RadioStation>((await this.call('getInternetRadioStations')).internetRadioStations?.internetRadioStation).filter((s) => s.streamUrl);
 	}
 
 	async genres(): Promise<Genre[]> {

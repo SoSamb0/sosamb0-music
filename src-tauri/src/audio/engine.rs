@@ -925,6 +925,7 @@ mod tests {
             duration: 0.0,
             album_id: String::new(),
             replay_gain: rg,
+            live: false,
         }
     }
 

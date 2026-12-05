@@ -44,6 +44,7 @@
 	import Stats from '$lib/views/Stats.svelte';
 	import Downloads from '$lib/views/Downloads.svelte';
 	import Wrapped from '$lib/views/Wrapped.svelte';
+	import Radio from '$lib/views/Radio.svelte';
 	import RemoteView from '$lib/views/Remote.svelte';
 	import RemotePair from '$lib/components/RemotePair.svelte';
 	import { remote } from '$lib/remote.svelte';
@@ -216,6 +217,7 @@
 		{:else if route.name === 'downloads'}<Downloads />
 		{:else if route.name === 'wrapped'}<Wrapped year={route.year} />
 		{:else if route.name === 'remote'}<RemoteView />
+		{:else if route.name === 'radio'}<Radio />
 		{/if}
 	{/key}
 {/snippet}

@@ -24,7 +24,8 @@ export type Route =
 	| { name: 'settings' }
 	| { name: 'downloads' }
 	| { name: 'wrapped'; year?: number }
-	| { name: 'remote' };
+	| { name: 'remote' }
+	| { name: 'radio' };
 
 export interface Toast {
 	id: number;

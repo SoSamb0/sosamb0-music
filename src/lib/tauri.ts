@@ -54,6 +54,8 @@ export interface TrackReq {
 	duration: number;
 	albumId: string;
 	replayGain: { trackGain?: number; albumGain?: number; trackPeak?: number; albumPeak?: number };
+	/** Internet radio: an endless stream, not cached and not seekable. */
+	live?: boolean;
 	/** Used only by the simulated transport. */
 	sim?: { bits?: number; rate?: number; lossless: boolean };
 }

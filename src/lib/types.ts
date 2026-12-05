@@ -24,6 +24,8 @@ export interface Song {
 	samplingRate?: number;
 	channelCount?: number;
 	/** 1–5 stars given by the user (OpenSubsonic/Subsonic userRating), absent when unrated. */
+	/** Internet radio: the station's stream (the "song" is the station). */
+	radioUrl?: string;
 	userRating?: number;
 	starred?: string;
 	replayGain?: ReplayGain;
@@ -127,6 +129,13 @@ export interface ArtistInfo {
 	similar: Artist[];
 }
 
+export interface RadioStation {
+	id: string;
+	name: string;
+	streamUrl: string;
+	homePageUrl?: string;
+}
+
 export interface MusicApi {
 	readonly id: string;
 	ping(): Promise<void>;
@@ -156,6 +165,7 @@ export interface MusicApi {
 	setRating(id: string, rating: number): Promise<void>;
 	search(query: string): Promise<{ songs: Song[]; albums: Album[]; artists: Artist[] }>;
 	genres(): Promise<Genre[]>;
+	radioStations(): Promise<RadioStation[]>;
 	/** `time`: when the track was played (ms since epoch), for plays sent later. */
 	scrobble(id: string, submission: boolean, time?: number): Promise<void>;
 	savePlayQueue(ids: string[], current: string | undefined, positionMs: number): Promise<void>;

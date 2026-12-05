@@ -202,6 +202,8 @@ pub struct Opened {
     pub source: Box<dyn MediaSource>,
     /// Present for network streams that are still (or were just) downloading.
     pub progress: Option<Arc<Progress>>,
+    /// Present for live streams (internet radio).
+    pub live: Option<Arc<super::live::LiveBuf>>,
 }
 
 fn sanitize(key: &str) -> String {
@@ -406,10 +408,14 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
 
 /// Open the media for a track: a cache hit, a local file, or a progressive download.
 pub fn open(req: &TrackReq, cache_dir: &Path, cache_limit: u64) -> Result<Opened, String> {
+    if req.live {
+        let (source, buf) = super::live::open(&req.url)?;
+        return Ok(Opened { source: Box::new(source), progress: None, live: Some(buf) });
+    }
     let is_http = req.url.starts_with("http://") || req.url.starts_with("https://");
     if !is_http {
         let file = File::open(&req.url).map_err(|e| format!("{}: {e}", req.url))?;
-        return Ok(Opened { source: Box::new(file), progress: None });
+        return Ok(Opened { source: Box::new(file), progress: None, live: None });
     }
     // A cache entry can be evicted between the check and the open; then just fetch again.
     for _ in 0..2 {
@@ -417,13 +423,14 @@ pub fn open(req: &TrackReq, cache_dir: &Path, cache_limit: u64) -> Result<Opened
             Fetch::Cached(path) => {
                 if let Ok(file) = File::open(&path) {
                     touch(&path);
-                    return Ok(Opened { source: Box::new(file), progress: None });
+                    return Ok(Opened { source: Box::new(file), progress: None, live: None });
                 }
             }
             Fetch::Downloading((Some(file), progress)) => {
                 return Ok(Opened {
                     source: Box::new(StreamSource { file, pos: 0, file_pos: 0, progress: progress.clone() }),
                     progress: Some(progress),
+                    live: None,
                 });
             }
             Fetch::Downloading((None, _)) => return Err("download has no reader".into()),
@@ -534,6 +541,7 @@ mod tests {
             duration: 0.0,
             album_id: String::new(),
             replay_gain: Default::default(),
+            live: false,
         }
     }
 

@@ -25,6 +25,8 @@ pub struct Deck {
     pub req: TrackReq,
     pub info: SourceInfo,
     pub progress: Option<Arc<Progress>>,
+    /// Internet radio: the in-memory buffer the stream arrives in.
+    live: Option<Arc<super::live::LiveBuf>>,
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
     track_id: u32,
@@ -98,6 +100,7 @@ impl Deck {
             req,
             info,
             progress: opened.progress,
+            live: opened.live,
             format,
             decoder,
             conv: None,
@@ -153,6 +156,9 @@ impl Deck {
 
     /// False while the network has not delivered enough data to decode without blocking.
     pub fn ready(&self) -> bool {
+        if let Some(live) = &self.live {
+            return live.finished() || live.available() >= super::live::MIN_AHEAD;
+        }
         match &self.progress {
             None => true,
             Some(p) => {
@@ -167,6 +173,9 @@ impl Deck {
 
     /// Whether a seek to `secs` can be served from what is already downloaded.
     pub fn can_seek(&self, secs: f64) -> bool {
+        if self.live.is_some() {
+            return true; // seeking is ignored for live streams, so never wait for it
+        }
         let Some(p) = &self.progress else { return true };
         if p.done.load(Ordering::Acquire) || p.error().is_some() {
             return true;
@@ -244,7 +253,8 @@ impl Deck {
 
     fn finish(&mut self, error: Option<String>) {
         self.eof = true;
-        self.error = error;
+        // A radio stream that broke off reads as a normal end; report why it stopped.
+        self.error = error.or_else(|| self.live.as_ref().and_then(|l| l.error()));
         if let Some(conv) = &mut self.conv {
             conv.finish(&mut self.fifo);
         }
@@ -253,6 +263,10 @@ impl Deck {
     /// Seek to `secs`. Returns the position actually reached, which matches the request to
     /// the sample for formats that support accurate seeking.
     pub fn seek(&mut self, secs: f64) -> Result<f64, String> {
+        // A live stream plays from "now"; there is nothing to seek in.
+        if self.live.is_some() {
+            return Ok(self.decoded_secs());
+        }
         let secs = secs.max(0.0);
         let time = Time::try_from_secs_f64(secs).ok_or("invalid seek time")?;
         let seeked = self
@@ -353,6 +367,7 @@ mod tests {
             duration: 0.0,
             album_id: String::new(),
             replay_gain: Default::default(),
+            live: false,
         };
         Deck::open(req, &std::env::temp_dir(), 0).unwrap()
     }
@@ -362,6 +377,34 @@ mod tests {
         let mut unity = GainRamp { current: 1.0, target: 1.0, step: 1.0 };
         convert(samples, &mut out, fmt, 2, &mut unity, None);
         out
+    }
+
+    /// Plays a few seconds of a public internet radio station. `cargo test --lib -- --ignored live_radio`
+    #[test]
+    #[ignore]
+    fn live_radio_decodes() {
+        let req = TrackReq {
+            token: 1,
+            url: "https://ice1.somafm.com/groovesalad-128-mp3".into(),
+            cache_key: String::new(),
+            suffix: String::new(),
+            duration: 0.0,
+            album_id: String::new(),
+            replay_gain: Default::default(),
+            live: true,
+        };
+        let mut deck = Deck::open(req, &std::env::temp_dir(), 0).expect("open radio");
+        assert!(deck.info.duration.is_none(), "a live stream has no length");
+        let started = std::time::Instant::now();
+        let mut frames = 0;
+        while frames < 48_000 * 3 && started.elapsed().as_secs() < 20 {
+            deck.fill(4096);
+            frames += deck.fifo.len() / 2;
+            deck.fifo.clear();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(frames >= 48_000 * 3, "decoded only {frames} frames");
+        assert!(deck.error.is_none());
     }
 
     /// The whole path from file to device bytes, minus the sound card itself:

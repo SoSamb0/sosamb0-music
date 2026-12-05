@@ -24,6 +24,7 @@ pub mod engine;
 pub mod output;
 #[cfg(target_os = "android")]
 pub mod output_android;
+pub mod live;
 pub mod loudness;
 pub mod prefetch;
 pub mod resampler;
@@ -59,6 +60,9 @@ pub struct TrackReq {
     pub album_id: String,
     #[serde(default)]
     pub replay_gain: ReplayGainInfo,
+    /// An endless live stream (internet radio): played from memory, never cached or seeked.
+    #[serde(default)]
+    pub live: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]

@@ -121,7 +121,8 @@ class QueueSync {
 		if (!this.enabled || !api || this.saving) return;
 		const items = player.queue;
 		const current = player.current;
-		if (!items.length || !current) return;
+		// Radio stations are not server tracks: nothing to continue elsewhere.
+		if (!items.length || !current || current.radioUrl) return;
 		this.saving = true;
 		try {
 			const at = Math.max(0, player.index);

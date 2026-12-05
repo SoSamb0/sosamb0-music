@@ -13,6 +13,7 @@
 		{ route: { name: 'genres' }, label: 'Жанры', icon: 'genre', match: ['genres', 'genre'] },
 		{ route: { name: 'favorites' }, label: 'Избранное', icon: 'heart', match: ['favorites'] },
 		{ route: { name: 'downloads' }, label: 'Загруженное', icon: 'download', match: ['downloads'] },
+		{ route: { name: 'radio' }, label: 'Интернет-радио', icon: 'radio', match: ['radio'] },
 		{ route: { name: 'stats' }, label: 'Статистика', icon: 'stats', match: ['stats'] }
 	];
 

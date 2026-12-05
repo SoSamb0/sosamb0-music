@@ -114,6 +114,7 @@ pub fn measure(path: &Path, suffix: &str) -> Result<Measured, String> {
         duration: 0.0,
         album_id: String::new(),
         replay_gain: Default::default(),
+        live: false,
     };
     let mut deck = Deck::open(req, Path::new(""), 0)?;
     let rate = deck.info.rate;
