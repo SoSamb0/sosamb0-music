@@ -6,6 +6,8 @@ mod remote;
 mod updater;
 #[cfg(desktop)]
 mod media;
+#[cfg(windows)]
+mod thumbbar;
 
 #[cfg(target_os = "android")]
 mod android_media;
@@ -316,6 +318,8 @@ pub fn run() {
                 app.manage(media::Media::default());
                 media::init_controls(app.handle());
                 media::init_tray(app.handle())?;
+                #[cfg(windows)]
+                thumbbar::init(app.handle());
             }
             Ok(())
         })

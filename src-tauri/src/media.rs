@@ -78,7 +78,11 @@ pub fn init_controls(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn media_update(state: State<Media>, info: MediaInfo) {
+pub fn media_update(app: AppHandle, state: State<Media>, info: MediaInfo) {
+    #[cfg(windows)]
+    crate::thumbbar::set_playing(&app, info.state == "playing");
+    #[cfg(not(windows))]
+    let _ = &app;
     let mut guard = state.controls.lock().unwrap();
     let Some(controls) = guard.as_mut() else { return };
 
