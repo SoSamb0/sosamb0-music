@@ -118,6 +118,15 @@ export interface SavedQueue {
 	changedBy: string;
 }
 
+/** What the server knows about an artist beyond the library (from Last.fm / Spotify via Navidrome). */
+export interface ArtistInfo {
+	biography: string;
+	image: string;
+	lastFmUrl?: string;
+	/** Similar artists that are in the library. */
+	similar: Artist[];
+}
+
 export interface MusicApi {
 	readonly id: string;
 	ping(): Promise<void>;
@@ -125,6 +134,7 @@ export interface MusicApi {
 	album(id: string): Promise<Album>;
 	artists(): Promise<Artist[]>;
 	artist(id: string): Promise<Artist>;
+	artistInfo(id: string): Promise<ArtistInfo | null>;
 	topSongs(artist: string, count?: number): Promise<Song[]>;
 	similarSongs(id: string, count?: number): Promise<Song[]>;
 	randomSongs(size: number, genre?: string): Promise<Song[]>;

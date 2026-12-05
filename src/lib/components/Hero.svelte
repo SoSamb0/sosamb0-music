@@ -8,13 +8,21 @@
 		title,
 		round = false,
 		icon = 'album',
+		image = '',
 		meta,
 		actions
-	}: { cover?: string; kind: string; title: string; round?: boolean; icon?: string; meta?: Snippet; actions?: Snippet } = $props();
+	}: { cover?: string; kind: string; title: string; round?: boolean; icon?: string; image?: string; meta?: Snippet; actions?: Snippet } = $props();
+	let imageFailed = $state(false);
 </script>
 
 <header class="hero">
-	<div class="art" class:round><Cover id={cover} size={500} {round} {icon} eager /></div>
+	<div class="art" class:round>
+		{#if image && !imageFailed}
+			<img class="picture" class:round src={image} alt="" onerror={() => (imageFailed = true)} />
+		{:else}
+			<Cover id={cover} size={500} {round} {icon} eager />
+		{/if}
+	</div>
 	<div class="info">
 		<div class="kind">{kind}</div>
 		<h1>{title}</h1>
@@ -29,6 +37,18 @@
 		align-items: flex-end;
 		gap: 28px;
 		margin-bottom: 26px;
+	}
+
+	.picture {
+		display: block;
+		width: 100%;
+		aspect-ratio: 1;
+		object-fit: cover;
+		border-radius: 14px;
+	}
+
+	.picture.round {
+		border-radius: 50%;
 	}
 
 	.art {

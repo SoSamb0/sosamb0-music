@@ -226,6 +226,7 @@ export class DemoApi implements MusicApi {
 		);
 
 	scrobble = () => delay(undefined);
+	artistInfo = () => delay(null);
 	setRating = () => delay(undefined);
 
 	// The demo has no other device to continue on.

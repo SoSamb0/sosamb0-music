@@ -1,7 +1,7 @@
 import { md5 } from './md5';
 import { parseLrc } from './lyrics';
 import { isMobile } from './platform';
-import type { Album, AlbumListType, Artist, Genre, Lyrics, MusicApi, Playlist, SavedQueue, Song } from './types';
+import type { Album, AlbumListType, Artist, ArtistInfo, Genre, Lyrics, MusicApi, Playlist, SavedQueue, Song } from './types';
 
 export interface ServerConfig {
 	url: string;
@@ -109,6 +109,22 @@ export class Subsonic implements MusicApi {
 		const artist = (await this.call('getArtist', { id })).artist;
 		artist.album = list(artist.album);
 		return artist;
+	}
+
+	async artistInfo(id: string): Promise<ArtistInfo | null> {
+		const i = (await this.call('getArtistInfo2', { id, count: 12 })).artistInfo2;
+		if (!i) return null;
+		// Last.fm hands out a grey star as the picture of artists it has none for.
+		const image = String(i.largeImageUrl || i.mediumImageUrl || '');
+		const placeholder = /2a96cbd8b46e442fc41c2b86b821562f/.test(image);
+		const biography = String(i.biography ?? '')
+			.replace(/<a [^>]*>.*?<\/a>\.?/gi, '')
+			.replace(/<[^>]+>/g, '')
+			.replace(/&quot;/g, '"')
+			.replace(/&amp;/g, '&')
+			.replace(/&#39;/g, "'")
+			.trim();
+		return { biography, image: placeholder ? '' : image, lastFmUrl: i.lastFmUrl, similar: list<Artist>(i.similarArtist).filter((a) => a.id) };
 	}
 
 	async topSongs(artist: string, count = 10): Promise<Song[]> {
