@@ -333,12 +333,11 @@
 					<p class="hint warn">Кривая поднимается выше 0 дБ на {curve.peak.toFixed(1)} дБ. Лимитер не даст звуку исказиться, но чище — снизить предусиление.</p>
 				{/if}
 
-				{#if !isMobile}
 					<div class="toggle">
 						<div>
 							<div class="strong">Свой звук для каждого устройства</div>
 							<div class="hint">
-								Наушники, колонки и ЦАП помнят свой эквалайзер и эффекты — при переключении они встают сами.
+								{isMobile ? 'Bluetooth-наушники, проводные, USB-ЦАП и динамик телефона' : 'Наушники, колонки и ЦАП'} помнят свой эквалайзер и эффекты — при переключении они встают сами.
 								{#if settings.data.eqPerDevice && settings.device}Сейчас: {settings.device}.{/if}
 							</div>
 						</div>
@@ -359,7 +358,6 @@
 							{/each}
 						</div>
 					{/if}
-				{/if}
 			</div>
 		{:else if tab === 'fx'}
 			<div class="block" class:off={!dsp.enabled}>

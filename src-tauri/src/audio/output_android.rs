@@ -31,8 +31,6 @@ use super::{DeviceFormat, DeviceInfo};
 const FADE_SECS: f64 = 0.012;
 /// How long a pause may wait for the device to play out the fade already in its buffer.
 const DRAIN_LIMIT: Duration = Duration::from_millis(600);
-/// Device name shown in the signal path window.
-const DEVICE_NAME: &str = "Android";
 
 /// Minimal safe wrapper over the AAudio C API (only what this backend needs).
 mod aaudio {
@@ -418,7 +416,8 @@ fn open() -> Result<(Stream, DeviceFormat), String> {
     let rate = stream.sample_rate() as u32;
     let burst = stream.frames_per_burst().max(64) as usize;
     let format = DeviceFormat {
-        device_name: DEVICE_NAME.into(),
+        // The headphones or speaker Android routes media to (reported by MediaBridge.kt).
+        device_name: crate::android_media::route_name(),
         rate,
         channels: CHANNELS as u16,
         bits: 32,

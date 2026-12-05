@@ -42,6 +42,25 @@ pub extern "system" fn Java_app_lumen_player_MediaBridge_nativeInit(env: JNIEnv,
     let _ = BRIDGE.set((vm, class));
 }
 
+/// Where media plays now (headphones' name), as last reported by Android.
+static ROUTE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn route_name() -> String {
+    let r = ROUTE.lock().unwrap();
+    if r.is_empty() { "Android".into() } else { r.clone() }
+}
+
+/// `MediaBridge.nativeRoute(name, kind)`: headphones or a speaker became the output.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_lumen_player_MediaBridge_nativeRoute(mut env: JNIEnv, _class: JClass, name: JString, kind: JString) {
+    let (Ok(name), Ok(kind)) = (env.get_string(&name), env.get_string(&kind)) else { return };
+    let (name, kind): (String, String) = (name.into(), kind.into());
+    *ROUTE.lock().unwrap() = name.clone();
+    if let Some(app) = APP.get() {
+        let _ = app.emit("audio-route", serde_json::json!({ "name": name, "kind": kind }));
+    }
+}
+
 /// `MediaBridge.nativeAction(action)`: a button on the lock screen, notification or headset.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_lumen_player_MediaBridge_nativeAction(mut env: JNIEnv, _class: JClass, action: JString) {

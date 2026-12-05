@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
@@ -71,6 +73,9 @@ object MediaBridge {
   /** Hands Rust a reference to this class so it can call [update] from its own threads. */
   @JvmStatic private external fun nativeInit()
 
+  /** Where media plays now: the headphones' or speaker's name, and its kind. */
+  @JvmStatic private external fun nativeRoute(name: String, kind: String)
+
   fun init(context: Context) {
     // The activity can be recreated; the session belongs to the process.
     if (session != null) return
@@ -112,6 +117,54 @@ object MediaBridge {
       )
     )
     session = s
+    // Follow headphones and speakers coming and going, so each can keep its own sound settings.
+    audio.registerAudioDeviceCallback(object : AudioDeviceCallback() {
+      override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = reportRoute()
+      override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = reportRoute()
+    }, main)
+    reportRoute()
+  }
+
+  // ------------------------------------------------------------------ output device
+
+  private var lastRoute = ""
+
+  /** Media goes to the most specific output connected: Bluetooth, then USB, then a cable, then the speaker. */
+  private fun currentOutput(): AudioDeviceInfo? {
+    val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    val order = intArrayOf(
+      26 /* BLE_HEADSET */, 27 /* BLE_SPEAKER */, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+      AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY,
+      AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_LINE_ANALOG,
+      AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+    )
+    for (type in order) outputs.firstOrNull { it.type == type }?.let { return it }
+    return outputs.firstOrNull()
+  }
+
+  private fun reportRoute() {
+    val d = currentOutput()
+    val kind = when (d?.type) {
+      26, 27, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "bluetooth"
+      AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY -> "usb"
+      AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_LINE_ANALOG -> "wired"
+      AudioDeviceInfo.TYPE_HDMI -> "hdmi"
+      else -> "speaker"
+    }
+    val product = d?.productName?.toString()?.trim().orEmpty()
+    // The built-in speaker and a plain jack report the phone's model as their name.
+    val name = when (kind) {
+      "speaker" -> "Динамик телефона"
+      "wired" -> "Проводные наушники"
+      else -> product.ifEmpty { if (kind == "usb") "USB-аудио" else "Bluetooth-наушники" }
+    }
+    val route = "$name\u0000$kind"
+    if (route == lastRoute) return
+    lastRoute = route
+    try {
+      nativeRoute(name, kind)
+    } catch (_: Throwable) {
+    }
   }
 
   fun token(): MediaSessionCompat.Token? = session?.sessionToken

@@ -125,6 +125,10 @@ class Player {
 			onEngineEvent((e) => this.onEvent(e));
 			listen<CacheEvent>('cache', (e) => this.onCacheEvent(e));
 			window.addEventListener('online', () => this.flushScrobbles());
+			// Phone: headphones connected or disconnected. Each output keeps its own sound settings.
+			listen<{ name: string; kind: string }>('audio-route', (e) => {
+				if (settings.deviceChanged(e.name)) app.toast(`Звук для «${e.name}»`);
+			});
 		}
 		// Demo and real servers use different engines, so settings are sent again each time.
 		this.restore();
