@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon foreground: the record and the tonearm from branding/logo.svg, placed so the
+     round mask of the launcher does not cut the tonearm's pivot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+  <!-- Record -->
+  <path android:fillColor="#FF0B1630" android:pathData="M8,66a38,38 0 1,0 76,0a38,38 0 1,0 -76,0z" />
+  <!-- Label -->
+  <path android:fillColor="#FF7DD3FF" android:pathData="M39.5,66a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0z" />
+  <!-- Tonearm -->
+  <path
+      android:pathData="M73,32V50L61,62"
+      android:strokeColor="#FFF4F8FF"
+      android:strokeWidth="3.8"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round" />
+  <path android:fillColor="#FFF4F8FF" android:pathData="M67.5,32a5.5,5.5 0 1,0 11,0a5.5,5.5 0 1,0 -11,0z" />
+</vector>
