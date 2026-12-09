@@ -21,7 +21,7 @@
 
 <p align="center">
   <b>Bit-perfect sound</b> · <b>8,800+ headphone profiles</b> · <b>Word-by-word lyrics</b> · <b>Smart playlists</b><br />
-  <b>Offline</b> · <b>Android Auto</b> · <b>Free</b> · <b>3 MB installer</b>
+  <b>Offline</b> · <b>Android Auto</b> · <b>Free and open source</b> · <b>3 MB installer</b>
 </p>
 
 ### Sound, exactly as recorded
@@ -116,3 +116,7 @@ Every stage in brackets is skipped entirely when it is idle. The stream is reque
 **Translations.** Interface texts are written in Russian with `t('…')`. English is in `src/lib/i18n/en.json`. `node scripts/i18n-check.mjs` lists anything untranslated.
 
 </details>
+
+## License
+
+[MIT](LICENSE). Free to use, change and share.
