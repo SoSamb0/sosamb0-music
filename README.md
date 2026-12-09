@@ -19,13 +19,41 @@
 
 ## Why SoSamb0 Music
 
-- **Sound as it was recorded.** Lossless playback with gapless albums. Bit-perfect output to your DAC on Windows (WASAPI exclusive) and Android 14+ (USB DAC). The app shows the whole signal path, so you can see that nothing changes the sound.
-- **An equalizer that knows your headphones.** Pick your model from 8,800+ AutoEQ profiles, or use the 10-band EQ and presets. Each device remembers its own sound.
-- **Lyrics that follow the music.** Synced lyrics, word by word where available, with optional translation.
-- **Smart playlists.** Rules like "loved, but not played this year" or "hi-res only" keep a playlist up to date by itself. It is saved on your server, so it shows up everywhere.
-- **Your music, offline.** Download albums and playlists to listen without internet.
-- **Made for every day.** Endless playback, a sleep timer, a year-in-music recap, a phone remote for the computer, media keys and Discord status. Android Auto support is included.
-- **English and Russian** interface.
+<p align="center">
+  <b>Bit-perfect sound</b> · <b>8,800+ headphone profiles</b> · <b>Word-by-word lyrics</b> · <b>Smart playlists</b><br />
+  <b>Offline</b> · <b>Android Auto</b> · <b>Free</b> · <b>3 MB installer</b>
+</p>
+
+### Sound, exactly as recorded
+
+- **Bit-perfect output.** Your DAC gets the exact samples from the file: WASAPI exclusive mode on Windows, USB DAC on Android 14+.
+- **See the whole signal path.** The app shows every step from file to DAC and says plainly whether playback is bit-perfect right now.
+- **No hidden transcoding.** In original quality, files come from your server untouched: FLAC, ALAC, WAV, APE, WavPack, hi-res included. On mobile data you can pick a lighter quality.
+- **Gapless albums, crossfade and ReplayGain.** Albums play without pauses between tracks, and quiet and loud tracks play at the same level.
+
+### An equalizer that knows your headphones
+
+- **8,800+ AutoEQ profiles.** Find your headphone model and the sound is corrected for it in one click.
+- **10-band and parametric EQ** with presets, your own presets and a live spectrum.
+- **Each device remembers its sound.** Headphones, speakers and DACs keep their own equalizer.
+- **Effects:** bass boost, crossfeed for headphones, stereo width and a limiter. Everything is bypassed when off.
+
+### Your music, beautifully
+
+- **Synced lyrics, word by word,** with translation and romanization for Japanese, Chinese and Korean.
+- **Smart playlists** built from rules (genre, year, rating, quality, how often and when you listened). They update themselves and are saved on your server.
+- **Full-screen player** with a spinning record, live visualizers and colors taken from the cover.
+- **Year in music** recap and listening stats.
+
+### Made for every day
+
+- **Offline:** download albums and playlists to listen without internet.
+- **Endless playback:** when the queue ends, similar tracks keep playing.
+- **Continue on another device** from the same second, and **control the computer from your phone**.
+- **Play on speakers and TVs** (DLNA), internet radio, sleep timer, mini player.
+- **Android Auto,** media keys, global hotkeys and Discord status.
+- **Light and private.** A native Rust engine, a 3 MB installer, no ads, no accounts and no tracking.
+- **English and Russian** interface. Updates install from inside the app.
 
 <table>
   <tr>
