@@ -597,7 +597,7 @@ mod ipc {
         #[test]
         fn unknown_app_id_is_explained() {
             let path = fake_discord("bad", 2, json!({ "code": 4000, "message": "Invalid Client ID" }));
-            let err = Conn::open_at(&[path.clone()], "123").err().unwrap();
+            let err = Conn::open_at(std::slice::from_ref(&path), "123").err().unwrap();
             assert!(err.contains("не знает такого ID") || err.contains("doesn't know this"), "{err}");
             let _ = std::fs::remove_dir_all(path.parent().unwrap());
         }

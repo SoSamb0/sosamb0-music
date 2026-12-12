@@ -2309,6 +2309,7 @@ dependencies = [
  "ebur128",
  "jni",
  "keyring",
+ "libc",
  "ndk-sys",
  "opus-rs",
  "parking_lot 0.13.0",

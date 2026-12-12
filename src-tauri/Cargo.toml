@@ -63,6 +63,7 @@ strip = true
 [target.'cfg(target_os = "linux")'.dependencies]
 # Sound output (ALSA: the system mixer, or a DAC directly for bit-perfect).
 alsa = "0.12"
+libc = "0.2"
 # The server password in the desktop keyring (Secret Service over D-Bus).
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
