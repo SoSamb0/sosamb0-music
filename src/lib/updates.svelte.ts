@@ -1,10 +1,11 @@
 // New versions from the project's GitHub releases. On Windows the app downloads the installer,
-// checks it and reinstalls itself (src-tauri/src/updater.rs); on Android it opens the APK link,
-// and the phone installs it over the old version.
+// checks it and reinstalls itself (src-tauri/src/updater.rs); the Linux AppImage replaces itself
+// the same way; on Android the phone installs the APK over the old version. The .deb (and an
+// AppImage in a read-only folder) only gets a link to the release page.
 
 import pkg from '../../package.json';
 import { app } from './app.svelte';
-import { isMobile } from './platform';
+import { isMobile, updateKind } from './platform';
 import { settings } from './settings.svelte';
 import { inTauri, invoke, listen } from './tauri';
 import { t } from './i18n.svelte';
@@ -27,6 +28,14 @@ export interface Release {
 	page: string;
 	setup?: Asset;
 	apk?: Asset;
+	appimage?: Asset;
+}
+
+/** The file this copy of the app updates from, and its name for messages. */
+function installFile(r: Release): { file?: Asset; what: string } {
+	if (updateKind === 'apk') return { file: r.apk, what: 'APK' };
+	if (updateKind === 'appimage') return { file: r.appimage, what: 'AppImage' };
+	return { file: r.setup, what: t('установщика') };
 }
 
 /** -1, 0 or 1 for plain "x.y.z" versions. */
@@ -85,7 +94,7 @@ class Updates {
 				const sha = String(a?.digest ?? '').replace(/^sha256:/, '');
 				return a ? { url: a.browser_download_url, sha256: sha, size: a.size ?? 0 } : undefined;
 			};
-			this.available = { version, notes: String(data.body ?? ''), page: data.html_url, setup: asset('-setup.exe'), apk: asset('-arm64.apk') };
+			this.available = { version, notes: String(data.body ?? ''), page: data.html_url, setup: asset('-setup.exe'), apk: asset('-arm64.apk'), appimage: asset('-x86_64.AppImage') };
 			if (manual || saved().skipped !== version) this.open = true;
 		} catch {
 			if (manual) app.toast(t('Не удалось проверить обновления. Проверьте интернет.'), 'error');
@@ -110,15 +119,22 @@ class Updates {
 		const r = this.available;
 		if (!r) return;
 		if (!inTauri) return window.open(r.page, '_blank');
-		const file = isMobile ? r.apk : r.setup;
-		if (!file) return app.toast(t('В этом релизе нет {n}', { n: isMobile ? 'APK' : t('установщика') }), 'error');
+		if (updateKind === 'manual') {
+			const { openUrl } = await import('@tauri-apps/plugin-opener');
+			await openUrl(r.page).catch(() => app.toast(t('Не удалось открыть браузер'), 'error'));
+			this.open = false;
+			return;
+		}
+		const { file, what } = installFile(r);
+		if (!file) return app.toast(t('В этом релизе нет {n}', { n: what }), 'error');
 		if (!file.sha256) return app.toast(t('У файла обновления нет контрольной суммы — скачайте его со страницы релиза'), 'error');
 		this.progress = 0;
 		const off = await listen<{ done: number; total: number }>('update-progress', (p) => {
 			this.progress = p.total ? p.done / p.total : null;
 		});
 		try {
-			// Windows: on success the app quits and the installer takes over.
+			// Windows: on success the app quits and the installer takes over. Linux: the new
+			// AppImage is in place; the app quits and starts it.
 			// Android: the system installer opens; it restarts the app once the update is in.
 			await invoke('update_install', { version: r.version, sha256: file.sha256 });
 			if (isMobile) this.open = false;

@@ -867,5 +867,9 @@
 	"— та же песня из другого альбома, ремастер или живая версия.": "— the same song from another album, a remaster or a live version.",
 	"忘れといてよ → wasure toite yo. Через Google Переводчик.": "忘れといてよ → wasure toite yo. Via Google Translate.",
 	"Показать плейлисты": "Show playlists",
-	"Свернуть плейлисты": "Fold playlists"
+	"Свернуть плейлисты": "Fold playlists",
+	"Скачиваем и проверяем AppImage… Потом плеер закроется и откроется уже новой версией.": "Downloading and checking the AppImage… Then the player closes and opens again as the new version.",
+	"Эта копия плеера не может обновиться сама: она установлена из пакета .deb или лежит в папке без права записи. Скачайте новую версию со страницы релиза.": "This copy of the player can't update itself: it was installed from the .deb package or sits in a folder it can't write to. Download the new version from the release page.",
+	"Плеер скачает AppImage ({n}), проверит его контрольную сумму, поставит на место старого файла и откроется снова. Настройки, вход и кэш сохранятся.": "The player will download the AppImage ({n}), check its checksum, put it in place of the old file and open again. Settings, sign-in and cache are kept.",
+	"Открыть страницу релиза": "Open the release page"
 }

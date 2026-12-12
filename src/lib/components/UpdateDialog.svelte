@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { t } from '$lib/i18n.svelte';
-	import { isMobile } from '$lib/platform';
+	import { isMobile, updateKind } from '$lib/platform';
 	import { updates } from '$lib/updates.svelte';
 
 	const r = $derived(updates.available);
@@ -39,11 +39,19 @@
 		{#if busy}
 			<div class="progress"><div class="fill" style:width="{Math.round((updates.progress ?? 0) * 100)}%"></div></div>
 			<p class="hint">
-				{isMobile ? t('Скачиваем и проверяем APK… Потом Android предложит установить его.') : t('Скачиваем и проверяем установщик… Потом плеер закроется, обновится и откроется сам.')}
+				{isMobile
+					? t('Скачиваем и проверяем APK… Потом Android предложит установить его.')
+					: updateKind === 'appimage'
+						? t('Скачиваем и проверяем AppImage… Потом плеер закроется и откроется уже новой версией.')
+						: t('Скачиваем и проверяем установщик… Потом плеер закроется, обновится и откроется сам.')}
 			</p>
 		{:else}
 			<p class="hint">
-				{#if isMobile}
+				{#if updateKind === 'manual'}
+					{t('Эта копия плеера не может обновиться сама: она установлена из пакета .deb или лежит в папке без права записи. Скачайте новую версию со страницы релиза.')}
+				{:else if updateKind === 'appimage'}
+					{t('Плеер скачает AppImage ({n}), проверит его контрольную сумму, поставит на место старого файла и откроется снова. Настройки, вход и кэш сохранятся.', { n: size(r.appimage?.size) })}
+				{:else if isMobile}
 					{t('Плеер скачает APK ({n}), проверит его контрольную сумму, и Android предложит установить новую версию поверх старой. Настройки, вход и история сохранятся. В первый раз Android попросит разрешить установку из SoSamb0 Music.', { n: size(r.apk?.size) })}
 				{:else}
 					{t('Плеер скачает установщик ({n}), проверит его контрольную сумму, обновится и откроется снова. Настройки, вход и кэш сохранятся.', { n: size(r.setup?.size) })}
@@ -56,7 +64,7 @@
 			<span class="grow"></span>
 			<button class="btn" onclick={() => (updates.open = false)} disabled={busy}>{t('Позже')}</button>
 			<button class="btn primary" onclick={() => updates.install()} disabled={busy}>
-				{#if busy}<span class="spinner tiny"></span>{/if}{t('Обновить')}
+				{#if busy}<span class="spinner tiny"></span>{/if}{updateKind === 'manual' ? t('Открыть страницу релиза') : t('Обновить')}
 			</button>
 		</div>
 	</div>
