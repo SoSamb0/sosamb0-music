@@ -586,13 +586,13 @@ pub fn clear_cache(cache_dir: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
 
     /// A tiny HTTP server that sends `body` slowly and counts the requests it gets.
-    fn serve(body: Vec<u8>) -> (String, Arc<AtomicUsize>) {
+    pub(crate) fn serve(body: Vec<u8>) -> (String, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/stream", listener.local_addr().unwrap());
         let hits = Arc::new(AtomicUsize::new(0));

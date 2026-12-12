@@ -13,6 +13,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::units::{Time, TimeBase};
 
+use super::formats::{self, Native};
 use super::resampler::RateConverter;
 use super::source::{self, Progress};
 use super::{SourceInfo, TrackReq};
@@ -27,10 +28,7 @@ pub struct Deck {
     pub progress: Option<Arc<Progress>>,
     /// Internet radio: the in-memory buffer the stream arrives in.
     live: Option<Arc<super::live::LiveBuf>>,
-    format: Box<dyn FormatReader>,
-    decoder: Box<dyn AudioDecoder>,
-    track_id: u32,
-    time_base: Option<TimeBase>,
+    input: Input,
     conv: Option<RateConverter>,
     out_rate: u32,
     gain: f64,
@@ -46,6 +44,26 @@ pub struct Deck {
     pos_frames: u64,
 }
 
+/// Where decoded audio comes from: Symphonia, or one of our own readers (APE, DSD).
+enum Input {
+    Symphonia {
+        format: Box<dyn FormatReader>,
+        decoder: Box<dyn AudioDecoder>,
+        track_id: u32,
+        time_base: Option<TimeBase>,
+    },
+    Native(Box<dyn Native>),
+}
+
+/// What one decode step produced.
+enum Step {
+    /// `frames` frames of `channels` channels are in `scratch`.
+    Audio { frames: usize, channels: usize },
+    /// Nothing usable this time (a damaged or empty packet); try again.
+    Skip,
+    End(Option<String>),
+}
+
 fn is_lossless(codec: &str) -> bool {
     let c = codec.to_ascii_lowercase();
     c.starts_with("pcm") || matches!(c.as_str(), "flac" | "alac" | "wavpack" | "ape" | "tta")
@@ -55,7 +73,33 @@ impl Deck {
     /// Open a track. This performs network I/O and is meant to run off the engine thread.
     pub fn open(req: TrackReq, cache_dir: &Path, cache_limit: u64) -> Result<Deck, String> {
         let opened = source::open(&req, cache_dir, cache_limit)?;
-        let mss = MediaSourceStream::new(opened.source, Default::default());
+        let source = if opened.live.is_some() {
+            opened.source
+        } else {
+            match formats::open_native(opened.source, &req.suffix)? {
+                formats::Opened::Native(native) => {
+                    let i = native.info().clone();
+                    let duration = match i.frames {
+                        Some(n) if n > 0 => Some(n as f64 / i.rate as f64),
+                        _ if req.duration > 0.0 => Some(req.duration),
+                        _ => None,
+                    };
+                    let info = SourceInfo {
+                        codec: i.codec,
+                        rate: i.rate,
+                        channels: i.channels.max(1),
+                        bits: i.bits,
+                        // APE is lossless; DSD is a lossless source converted to PCM (bits: None
+                        // keeps it from being called bit-perfect).
+                        lossless: true,
+                        duration,
+                    };
+                    return Ok(Deck::new(req, info, opened.progress, None, Input::Native(native)));
+                }
+                formats::Opened::Other(source) => source,
+            }
+        };
+        let mss = MediaSourceStream::new(source, Default::default());
 
         let mut hint = Hint::new();
         if !req.suffix.is_empty() {
@@ -71,7 +115,7 @@ impl Deck {
             .as_ref()
             .and_then(|p| p.audio())
             .ok_or("audio parameters missing")?;
-        let decoder = symphonia::default::get_codecs()
+        let decoder = formats::codecs()
             .make_audio_decoder(params, &AudioDecoderOptions::default())
             .map_err(|e| format!("unsupported codec: {e}"))?;
 
@@ -94,15 +138,24 @@ impl Deck {
             duration,
         };
 
-        Ok(Deck {
-            track_id: track.id,
-            time_base: track.time_base,
+        let input = Input::Symphonia { track_id: track.id, time_base: track.time_base, format, decoder };
+        Ok(Deck::new(req, info, opened.progress, opened.live, input))
+    }
+
+    fn new(
+        req: TrackReq,
+        info: SourceInfo,
+        progress: Option<Arc<Progress>>,
+        live: Option<Arc<super::live::LiveBuf>>,
+        input: Input,
+    ) -> Deck {
+        let rate = info.rate;
+        Deck {
             req,
             info,
-            progress: opened.progress,
-            live: opened.live,
-            format,
-            decoder,
+            progress,
+            live,
+            input,
             conv: None,
             out_rate: rate,
             gain: 1.0,
@@ -113,7 +166,7 @@ impl Deck {
             stereo: Vec::new(),
             skip_frames: 0,
             pos_frames: 0,
-        })
+        }
     }
 
     /// Set the device rate this deck must produce. Creates or drops the resampler as needed.
@@ -202,33 +255,11 @@ impl Deck {
     }
 
     fn decode_packet(&mut self) {
-        let packet = loop {
-            match self.format.next_packet() {
-                Ok(Some(p)) if p.track_id == self.track_id => break p,
-                Ok(Some(_)) => continue,
-                Ok(None) => return self.finish(None),
-                Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                    return self.finish(None);
-                }
-                Err(SymError::ResetRequired) => return self.finish(None),
-                Err(e) => return self.finish(Some(e.to_string())),
-            }
+        let (frames, channels) = match self.decode_step() {
+            Step::Audio { frames, channels } => (frames, channels),
+            Step::Skip => return,
+            Step::End(error) => return self.finish(error),
         };
-
-        let decoded = match self.decoder.decode(&packet) {
-            Ok(buf) => buf,
-            // A damaged packet: skip it, keep playing.
-            Err(SymError::DecodeError(_)) | Err(SymError::IoError(_)) => return,
-            Err(e) => return self.finish(Some(e.to_string())),
-        };
-
-        let channels = decoded.spec().channels().count().max(1);
-        let frames = decoded.frames();
-        if frames == 0 {
-            return;
-        }
-        self.scratch.resize(frames * channels, 0.0);
-        decoded.copy_to_slice_interleaved(&mut self.scratch);
 
         // Drop the frames between the seek point the container gave us and the one asked for.
         let drop = (self.skip_frames as usize).min(frames);
@@ -251,6 +282,48 @@ impl Deck {
         }
     }
 
+    /// Decode the next stretch of audio into `scratch`.
+    fn decode_step(&mut self) -> Step {
+        match &mut self.input {
+            Input::Native(n) => {
+                self.scratch.clear();
+                match n.read(&mut self.scratch) {
+                    Ok(0) => Step::End(None),
+                    Ok(frames) => Step::Audio { frames, channels: usize::from(n.info().channels.max(1)) },
+                    Err(e) => Step::End(Some(e)),
+                }
+            }
+            Input::Symphonia { format, decoder, track_id, .. } => {
+                let packet = loop {
+                    match format.next_packet() {
+                        Ok(Some(p)) if p.track_id == *track_id => break p,
+                        Ok(Some(_)) => continue,
+                        Ok(None) => return Step::End(None),
+                        Err(SymError::IoError(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                            return Step::End(None);
+                        }
+                        Err(SymError::ResetRequired) => return Step::End(None),
+                        Err(e) => return Step::End(Some(e.to_string())),
+                    }
+                };
+                let decoded = match decoder.decode(&packet) {
+                    Ok(buf) => buf,
+                    // A damaged packet: skip it, keep playing.
+                    Err(SymError::DecodeError(_)) | Err(SymError::IoError(_)) => return Step::Skip,
+                    Err(e) => return Step::End(Some(e.to_string())),
+                };
+                let channels = decoded.spec().channels().count().max(1);
+                let frames = decoded.frames();
+                if frames == 0 {
+                    return Step::Skip;
+                }
+                self.scratch.resize(frames * channels, 0.0);
+                decoded.copy_to_slice_interleaved(&mut self.scratch);
+                Step::Audio { frames, channels }
+            }
+        }
+    }
+
     fn finish(&mut self, error: Option<String>) {
         self.eof = true;
         // A radio stream that broke off reads as a normal end; report why it stopped.
@@ -268,25 +341,34 @@ impl Deck {
             return Ok(self.decoded_secs());
         }
         let secs = secs.max(0.0);
-        let time = Time::try_from_secs_f64(secs).ok_or("invalid seek time")?;
-        let seeked = self
-            .format
-            .seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track_id) })
-            .map_err(|e| format!("seek failed: {e}"))?;
-        self.decoder.reset();
+        let rate = self.info.rate as f64;
+        let (actual, required) = match &mut self.input {
+            Input::Native(n) => {
+                let frame = (secs * rate).round() as u64;
+                let frame = self.info.duration.map_or(frame, |d| frame.min((d * rate) as u64));
+                let at = n.seek(frame).map_err(|e| format!("seek failed: {e}"))?;
+                (at as f64 / rate, frame as f64 / rate)
+            }
+            Input::Symphonia { format, decoder, track_id, time_base } => {
+                let time = Time::try_from_secs_f64(secs).ok_or("invalid seek time")?;
+                let seeked = format
+                    .seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(*track_id) })
+                    .map_err(|e| format!("seek failed: {e}"))?;
+                decoder.reset();
+                let tb = *time_base;
+                let to_secs = |ts| tb.and_then(|tb| tb.calc_time(ts)).map(|t| t.as_secs_f64());
+                match (to_secs(seeked.actual_ts), to_secs(seeked.required_ts)) {
+                    (Some(a), Some(r)) => (a, r.max(a)),
+                    _ => (secs, secs),
+                }
+            }
+        };
         self.fifo.clear();
         if let Some(conv) = &mut self.conv {
             conv.reset();
         }
         self.eof = false;
         self.error = None;
-
-        let rate = self.info.rate as f64;
-        let to_secs = |ts| self.time_base.and_then(|tb| tb.calc_time(ts)).map(|t| t.as_secs_f64());
-        let (actual, required) = match (to_secs(seeked.actual_ts), to_secs(seeked.required_ts)) {
-            (Some(a), Some(r)) => (a, r.max(a)),
-            _ => (secs, secs),
-        };
         self.skip_frames = ((required - actual) * rate).round() as u64;
         self.pos_frames = (required * rate).round() as u64;
         Ok(required)

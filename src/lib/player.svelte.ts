@@ -63,6 +63,12 @@ export function isLossless(song: Song): boolean {
 
 /** "FLAC · 24 бит / 96 кГц" */
 export function formatQuality(song: Song): string {
+	// DSD is known by its rate as a multiple of 44.1 kHz (DSD64 = 2.8 MHz), not by bits.
+	if (/^(dsf|dff)$/i.test(song.suffix ?? '')) {
+		const rate = song.samplingRate ?? 0;
+		const n = rate % 44100 === 0 ? rate / 44100 : Math.round(rate / 48000);
+		return n ? `DSD${n}` : 'DSD';
+	}
 	const parts = [(song.suffix ?? '').toUpperCase()];
 	if (isLossless(song)) {
 		const rate = song.samplingRate ? t('{n} кГц', { n: +(song.samplingRate / 1000).toFixed(1) }) : '';

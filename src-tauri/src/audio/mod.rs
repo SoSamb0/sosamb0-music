@@ -20,6 +20,7 @@ pub mod convert;
 pub mod deck;
 pub mod dsp;
 pub mod engine;
+mod formats;
 #[cfg(windows)]
 pub mod output;
 #[cfg(target_os = "android")]
