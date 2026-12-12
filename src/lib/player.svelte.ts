@@ -532,6 +532,13 @@ class Player {
 		this.persist();
 	}
 
+	/** Rewrite the tracks in the queue in place (same order, same playback), then save it. */
+	remapSongs(change: (song: Song) => Song) {
+		if (!this.queue.length) return;
+		this.queue = this.queue.map((q) => ({ ...q, song: change($state.snapshot(q.song) as Song) }));
+		this.persist();
+	}
+
 	private wrap(songs: Song[]): QueueItem[] {
 		return songs.map((song) => ({ token: this.nextToken++, song }));
 	}

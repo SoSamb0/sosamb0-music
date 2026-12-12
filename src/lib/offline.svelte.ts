@@ -52,6 +52,8 @@ class Offline {
 	current = $state<{ id: string; part: number } | null>(null);
 	private server = '';
 	private started = false;
+	/** Bumped by every init(), so an older one still waiting on disk checks gives up. */
+	private generation = 0;
 
 	/** Available here: the real app, connected to a real server. */
 	get supported(): boolean {
@@ -72,12 +74,13 @@ class Offline {
 	}
 
 	/** Load what was downloaded for the connected server. Called when a connection opens. */
-	async init() {
+	async init(reload = false) {
 		if (!this.started) {
 			this.started = true;
 			listen<OfflineEvent>('offline', (e) => this.onEvent(e));
 			player.offlineFile = (song) => (this.done.has(song.id) ? (this.files[song.id] ?? null) : null);
 		}
+		const generation = ++this.generation;
 		this.server = app.api?.id ?? '';
 		this.done.clear();
 		this.pending.clear();
@@ -97,13 +100,16 @@ class Offline {
 		const list = Object.values(this.songs);
 		if (!list.length || !this.supported) return;
 		// No connection to the server (plane, metro): go straight to what plays without it.
+		// Not again when reloading after an id upgrade: the server has just answered.
 		const api = app.api;
-		api?.ping().catch(() => {
-			if (app.api !== api) return;
-			app.go({ name: 'downloads' });
-			app.toast(t('Нет связи с сервером — открыто загруженное'));
-		});
+		if (!reload)
+			api?.ping().catch(() => {
+				if (app.api !== api) return;
+				app.go({ name: 'downloads' });
+				app.toast(t('Нет связи с сервером — открыто загруженное'));
+			});
 		const present = await invoke<boolean[]>('offline_contains', { items: list.map((s) => this.key(s)) }).catch(() => [] as boolean[]);
+		if (generation !== this.generation) return;
 		const missing: Song[] = [];
 		list.forEach((s, i) => {
 			if (!present?.[i]) return missing.push(s);

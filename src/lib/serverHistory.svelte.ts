@@ -186,6 +186,11 @@ class ServerHistory {
 		}
 	}
 
+	/** Drop the copy in memory so the next use reads the stored one again. */
+	forgetLoadedCache() {
+		this.cache = null;
+	}
+
 	private loadCache(): Cache {
 		if (this.cache) return this.cache;
 		try {

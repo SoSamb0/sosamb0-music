@@ -53,6 +53,8 @@ export function tidyArtists(value: unknown): void {
 
 export class Subsonic implements MusicApi {
 	readonly id: string;
+	/** As the server reports it, e.g. "0.65.0 (b2debbb3)"; empty until the first answer. */
+	serverVersion = '';
 
 	constructor(private cfg: ServerConfig) {
 		this.id = md5(cfg.url + '|' + cfg.username).slice(0, 10);
@@ -102,6 +104,7 @@ export class Subsonic implements MusicApi {
 		if (!response.ok) throw new SubsonicError(t('Сервер ответил ошибкой {status}', { status: response.status }));
 		const body = (await response.json())['subsonic-response'];
 		if (!body) throw new SubsonicError(t('Это не похоже на сервер Navidrome / Subsonic.'));
+		if (typeof body.serverVersion === 'string') this.serverVersion = body.serverVersion;
 		if (body.status !== 'ok') {
 			const code = body.error?.code;
 			if (code === 40 || code === 41) throw new SubsonicError(t('Неверный логин или пароль.'));

@@ -106,6 +106,8 @@
 				queueSync.start();
 				offline.init();
 				remote.configure();
+				// Navidrome 0.64 changed every id: translate what this device saved before, once.
+				import('$lib/idMigration').then((m) => m.upgradeSavedIds());
 			});
 	});
 
