@@ -78,7 +78,7 @@ You need a [Navidrome](https://www.navidrome.org/) server. Other servers with th
 
 **Windows.** Run the installer. If Windows shows "Windows protected your PC", click **More info → Run anyway**. The app isn't signed with a paid certificate yet.
 
-**Linux.** The AppImage runs on most distributions: make it executable (`chmod +x SoSamb0-Music-*.AppImage`) and start it; it updates itself. On Debian, Ubuntu and Mint you can install the `.deb` instead (`sudo apt install ./SoSamb0-Music-*.deb`); it gets updates from the release page. The password for the play history is kept in the desktop keyring (GNOME Keyring or KWallet). For bit-perfect, the sound server (PipeWire or PulseAudio) must not be using the DAC: the app says so when it is.
+**Linux.** The AppImage runs on most distributions: make it executable (`chmod +x SoSamb0-Music-*.AppImage`) and start it; it updates itself. If it doesn't start on Ubuntu 22.04 or newer, install FUSE 2 (`sudo apt install libfuse2t64`, or `libfuse2` on 22.04). On Debian, Ubuntu and Mint you can install the `.deb` instead (`sudo apt install ./SoSamb0-Music-*.deb`); it gets updates from the release page. The password for the play history is kept in the desktop keyring (GNOME Keyring or KWallet). For bit-perfect, the sound server (PipeWire or PulseAudio) must not be using the DAC: the app says so when it is.
 
 **Android.** Open the `.apk` on your phone. If asked, allow installing apps from your browser or file manager.
 
