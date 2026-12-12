@@ -6,7 +6,7 @@
 
 <p align="center">
   A clean, hi-fi music player for your own <a href="https://www.navidrome.org/">Navidrome</a> server.<br />
-  Windows and Android.
+  Windows, Linux and Android.
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 
 ### Sound, exactly as recorded
 
-- **Bit-perfect output.** Your DAC gets the exact samples from the file: WASAPI exclusive mode on Windows, USB DAC on Android 14+.
+- **Bit-perfect output.** Your DAC gets the exact samples from the file: WASAPI exclusive mode on Windows, ALSA straight to the DAC on Linux, USB DAC on Android 14+.
 - **See the whole signal path.** The app shows every step from file to DAC and says plainly whether playback is bit-perfect right now.
 - **No hidden transcoding.** In original quality, files come from your server untouched: FLAC, ALAC, WAV, APE, WavPack, hi-res included. On mobile data you can pick a lighter quality.
 - **Gapless albums, crossfade and ReplayGain.** Albums play without pauses between tracks, and quiet and loud tracks play at the same level.
@@ -73,9 +73,12 @@ You need a [Navidrome](https://www.navidrome.org/) server. Other servers with th
 | Platform | Download |
 | --- | --- |
 | Windows 10 / 11 (64-bit) | `SoSamb0-Music-<version>-setup.exe` |
+| Linux (x86-64) | `SoSamb0-Music-<version>-x86_64.AppImage` or `SoSamb0-Music-<version>-amd64.deb` |
 | Android 8.0+ (64-bit) | `SoSamb0-Music-<version>-arm64.apk` |
 
 **Windows.** Run the installer. If Windows shows "Windows protected your PC", click **More info → Run anyway**. The app isn't signed with a paid certificate yet.
+
+**Linux.** The AppImage runs on most distributions: make it executable (`chmod +x SoSamb0-Music-*.AppImage`) and start it; it updates itself. On Debian, Ubuntu and Mint you can install the `.deb` instead (`sudo apt install ./SoSamb0-Music-*.deb`); it gets updates from the release page. The password for the play history is kept in the desktop keyring (GNOME Keyring or KWallet). For bit-perfect, the sound server (PipeWire or PulseAudio) must not be using the DAC: the app says so when it is.
 
 **Android.** Open the `.apk` on your phone. If asked, allow installing apps from your browser or file manager.
 
@@ -102,7 +105,7 @@ npm run check          # type check
 cd src-tauri && cargo test --lib
 ```
 
-Android: `scripts/android-build.ps1`. Both versions at once: `scripts/build-all.ps1`.
+Android: `scripts/android-build.ps1`. Linux, inside WSL (Ubuntu 24.04): `scripts/linux-build.sh`. Everything at once: `scripts/build-all.ps1`.
 
 **Sound path**
 
