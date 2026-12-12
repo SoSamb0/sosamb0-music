@@ -44,6 +44,9 @@ class LibraryService : MediaBrowserServiceCompat() {
   override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? {
     val trusted = clientUid == Process.SYSTEM_UID || clientUid == Process.myUid() || clientPackageName in allowed
     if (!trusted) return null
+    if (clientPackageName == "com.google.android.projection.gearhead" || clientPackageName == "com.android.car.media") {
+      MediaBridge.carConnected()
+    }
     val extras = Bundle().apply {
       putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
       putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED", true)

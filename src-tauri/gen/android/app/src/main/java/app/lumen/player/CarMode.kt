@@ -261,6 +261,9 @@ object CarMode {
     else url(s, "stream", listOf(id, "format" to "raw"))
   }
 
+  /** The last queue and position, kept by the interface and by [CarPlayer] for the next drive. */
+  fun queueFile() = File(app.dataDir, "car-queue.json")
+
   fun scrobble(s: Server, id: String, submission: Boolean) = thread(name = "lumen-scrobble") {
     try {
       call(s, "scrobble", "id" to id, "submission" to submission.toString(), "time" to System.currentTimeMillis().toString())
@@ -286,6 +289,7 @@ object CarPlayer {
   private var playWhenReady = true
   private var startAt = 0
   private var scrobbled = false
+  private var ticks = 0
   /** Bumped on every track change, so late callbacks from an old player are ignored. */
   private var generation = 0
 
@@ -302,6 +306,52 @@ object CarPlayer {
       queue = songs
       active = true
       load(at.coerceIn(0, songs.size - 1), play = true, fromMs = 0)
+    }
+  }
+
+  /**
+   * The car connected, or asked to play, while nothing is loaded: bring back the last queue,
+   * paused at the saved second, so the car shows it with a play button and "play" carries on.
+   * Main thread. False when there is nothing to resume.
+   */
+  fun prime(): Boolean {
+    if (active) return true
+    val s = CarMode.server() ?: return false
+    val o = try { JSONObject(CarMode.queueFile().readText()) } catch (_: Exception) { return false }
+    if (o.optString("server") != s.id) return false
+    val songs = o.optJSONArray("songs")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+    if (songs.isEmpty()) return false
+    server = s
+    queue = songs
+    index = o.optInt("index").coerceIn(0, songs.size - 1)
+    startAt = (o.optDouble("position", 0.0) * 1000).toInt().coerceAtLeast(0)
+    prepared = false
+    playWhenReady = false
+    active = true
+    Log.i("CarPlayer", "resumable: track ${index + 1} of ${songs.size} at ${startAt / 1000}s")
+    report()
+    return true
+  }
+
+  /** Remember where we are for the next drive (same file the interface writes). */
+  private fun save() {
+    val s = server ?: return
+    if (!active || queue.isEmpty()) return
+    val from = (index - 50).coerceAtLeast(0)
+    val json = JSONObject()
+      .put("server", s.id)
+      .put("songs", JSONArray(queue.subList(from, minOf(queue.size, from + 300))))
+      .put("index", index - from)
+      .put("position", positionMs() / 1000.0)
+      .toString()
+    thread(name = "lumen-car-save") {
+      try {
+        val file = CarMode.queueFile()
+        val part = File(file.path + ".part")
+        part.writeText(json)
+        part.renameTo(file)
+      } catch (_: Exception) {
+      }
     }
   }
 
@@ -323,6 +373,7 @@ object CarPlayer {
     scrobbled = false
     val song = queue[i]
     report()
+    save()
     val p = try { newPlayer(song) } catch (e: Exception) {
       Log.w("CarPlayer", "can't open ${song.optString("id")}: $e")
       return skipBroken(gen)
@@ -377,6 +428,7 @@ object CarPlayer {
       n.setOnCompletionListener { if (gen == generation) advance() }
       n.setOnErrorListener { _, _, _ -> if (gen == generation) skipBroken(gen); true }
       report()
+      save()
       server?.let { CarMode.scrobble(it, queue[index].optString("id"), false) }
       prepareNext(gen)
       tick(gen)
@@ -398,6 +450,7 @@ object CarPlayer {
     main.postDelayed({
       if (gen != generation) return@postDelayed
       val p = player ?: return@postDelayed
+      if (++ticks % 30 == 0 && prepared && p.isPlaying) save()
       if (!scrobbled && prepared && p.isPlaying) {
         val pos = p.currentPosition
         val dur = p.duration.takeIf { it > 0 } ?: (queue[index].optInt("duration") * 1000)
@@ -447,8 +500,8 @@ object CarPlayer {
     val p = player
     when {
       action == "play" -> resume()
-      action == "pause" -> { playWhenReady = false; if (prepared) p?.pause() }
-      action == "toggle" -> if (state() == "playing") { playWhenReady = false; if (prepared) p?.pause() } else resume()
+      action == "pause" -> pause()
+      action == "toggle" -> if (state() == "playing") pause() else resume()
       action == "next" -> if (index + 1 < queue.size) load(index + 1, play = true, fromMs = 0)
       action == "previous" -> if (positionMs() > 3000 || index == 0) seekTo(0) else load(index - 1, play = true, fromMs = 0)
       action == "stop" -> stop()
@@ -458,8 +511,16 @@ object CarPlayer {
   }
 
   private fun resume() {
+    // Brought back by prime: nothing is loaded yet.
+    if (player == null) return load(index, play = true, fromMs = startAt)
     playWhenReady = true
     if (prepared) player?.start()
+  }
+
+  private fun pause() {
+    playWhenReady = false
+    if (prepared) player?.pause()
+    save()
   }
 
   private fun seekTo(ms: Int) {

@@ -7,6 +7,7 @@ import { setVizFrame } from './viz';
 import { invoke, listen, onEngineEvent, type EngineEvent, type PlayState, type SignalPath, type TrackReq } from './tauri';
 import type { Lyrics, Song } from './types';
 import { t } from './i18n.svelte';
+import { isMobile } from './platform';
 
 export interface QueueItem {
 	token: number;
@@ -181,6 +182,10 @@ class Player {
 				if (e.duration > 0) this.duration = e.duration;
 				this.buffered = e.buffered;
 				this.maybeScrobble();
+				// Driven by the engine's reports, not a timer: Android freezes timers in the background.
+				if (isMobile && (wasState !== e.state || this.index !== this.carIndex || Date.now() - this.carSavedAt > 30_000)) {
+					this.saveForCar();
+				}
 				// Real playback start (after loading or buffering) fixes the timer shown in Discord.
 				if (wasState !== e.state && (e.state === 'playing' || e.state === 'paused')) this.notifyDiscord();
 				if (this.sleepUntil && Date.now() >= this.sleepUntil) {
@@ -996,7 +1001,25 @@ class Player {
 			} catch {
 				// Queue is too large for storage; it simply will not be restored.
 			}
+			this.saveForCar();
 		}, 400);
+	}
+
+	/**
+	 * Android Auto picks up from here when the car starts, even if the app isn't running then
+	 * (CarMode.kt reads the file): the queue around the current track, and the position.
+	 */
+	private carSavedAt = 0;
+	private carIndex = -1;
+
+	private saveForCar() {
+		this.carSavedAt = Date.now();
+		this.carIndex = this.index;
+		if (!isMobile || !app.api || !this.current || this.current.radioUrl) return;
+		const from = Math.max(0, this.index - 50);
+		const songs = this.queue.slice(from, from + 300).map((q) => $state.snapshot(q.song));
+		const queue = JSON.stringify({ server: app.api.id, songs, index: this.index - from, position: this.livePosition() });
+		invoke('car_queue_save', { queue }).catch(() => {});
 	}
 
 	/** Bring back the last queue for the server we are connected to (without starting playback). */

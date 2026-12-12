@@ -105,7 +105,15 @@ object MediaBridge {
     nativeInit()
     val s = MediaSessionCompat(app, "SoSamb0 Music")
     s.setCallback(object : MediaSessionCompat.Callback() {
-      override fun onPlay() = send("play")
+      override fun onPlay() {
+        // The car starting up (Android Auto's "start music automatically") or its play button,
+        // with nothing loaded: carry on with the last queue.
+        if (!interfaceUp && !CarPlayer.active) CarPlayer.prime()
+        send("play")
+      }
+      override fun onPrepare() {
+        if (!interfaceUp) CarPlayer.prime()
+      }
       override fun onPause() = send("pause")
       override fun onStop() = send("stop")
       override fun onSkipToNext() = send("next")
@@ -256,7 +264,7 @@ object MediaBridge {
       PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
       PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
       PlaybackStateCompat.ACTION_STOP or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
-      PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
+      PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH or PlaybackStateCompat.ACTION_PREPARE
     s.setPlaybackState(
       PlaybackStateCompat.Builder()
         .setActions(actions)
@@ -553,27 +561,41 @@ object MediaBridge {
     }
   }
 
+  /** A car connected to the library: show the last track there, ready to carry on. */
+  fun carConnected() {
+    main.post { if (!interfaceUp) CarPlayer.prime() }
+  }
+
   /** The activity (and with it the interface) is gone. */
   fun interfaceGone() {
     interfaceUp = false
   }
 
-  /** Ask the interface for the items under [parent]; [done] runs on the main thread. */
+  /**
+   * The items under [parent]; [done] runs on the main thread. The phone asks the server itself
+   * (CarMode): fast, and independent of the interface, whose WebView Android may hold back while
+   * the app sits in the background. Only Home comes from the interface when it is up, for the
+   * smart mixes and downloads it alone knows, and only if it answers quickly.
+   */
   fun browse(parent: String, done: (List<MediaBrowserCompat.MediaItem>) -> Unit) {
+    val native = {
+      thread(name = "lumen-car-browse") {
+        val items = CarMode.children(parent)
+        main.post { done(items) }
+      }
+    }
     main.post {
-      if (!interfaceUp) {
-        // The app hasn't been opened since the phone started: answer from the server directly.
-        thread(name = "lumen-car-browse") {
-          val items = CarMode.children(parent)
-          main.post { done(items) }
-        }
+      if (!interfaceUp || parent != "home") {
+        native()
         return@post
       }
       val request = nextRequest++
       waiting[request] = done
-      send("browse:$request:$parent")
-      // A slow server or a stuck interface must not leave the car waiting forever.
-      main.postDelayed({ waiting.remove(request)?.invoke(emptyList()) }, 15_000)
+      try {
+        nativeAction("browse:$request:$parent")
+      } catch (_: Throwable) {
+      }
+      main.postDelayed({ if (waiting.remove(request) != null) native() }, 4_000)
     }
   }
 

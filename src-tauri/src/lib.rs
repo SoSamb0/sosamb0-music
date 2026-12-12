@@ -110,6 +110,17 @@ async fn list_output_devices(state: State<'_, AppState>) -> Result<Vec<DeviceInf
     Ok(state.engine.list_devices())
 }
 
+/// The queue Android Auto resumes when the car starts (`CarMode.kt` reads it): written whole to a
+/// side file and renamed, so the car never reads half of it.
+#[tauri::command]
+fn car_queue_save(app: tauri::AppHandle, queue: String) -> Result<(), String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let file = dir.join("car-queue.json");
+    let part = dir.join("car-queue.json.part");
+    std::fs::write(&part, queue).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, &file).map_err(|e| e.to_string())
+}
+
 /// Heights of the phone's status bar and gesture bar in CSS px (zero on the desktop).
 #[tauri::command]
 fn safe_insets() -> serde_json::Value {
@@ -366,6 +377,7 @@ pub fn run() {
             media::auto_ready,
             media::auto_items,
             safe_insets,
+            car_queue_save,
             updater::update_install,
             offline_download,
             offline_cancel,

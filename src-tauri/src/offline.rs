@@ -10,7 +10,6 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -256,7 +255,7 @@ mod tests {
         let mut done = vec![];
         let mut failed = vec![];
         while done.len() + failed.len() < 2 {
-            match rx.recv_timeout(Duration::from_secs(10)).expect("event") {
+            match rx.recv_timeout(std::time::Duration::from_secs(10)).expect("event") {
                 OfflineEvent::Done { key } => done.push(key),
                 OfflineEvent::Failed { key, .. } => failed.push(key),
                 _ => {}
