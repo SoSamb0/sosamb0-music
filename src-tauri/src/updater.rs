@@ -38,6 +38,17 @@ fn file_name(version: &str) -> String {
     }
 }
 
+/// How this copy of the app gets a new version; see `UpdateKind` in `src/lib/platform.ts`.
+pub fn update_kind() -> &'static str {
+    if cfg!(target_os = "android") {
+        "apk"
+    } else if cfg!(target_os = "linux") {
+        "manual"
+    } else {
+        "installer"
+    }
+}
+
 fn download(app: &AppHandle, dir: &std::path::Path, version: &str, sha256: &str) -> Result<std::path::PathBuf, String> {
     fetch_verified(version, &file_name(version), dir, sha256, |done, total| {
         let _ = app.emit("update-progress", Progress { done, total });
@@ -120,7 +131,12 @@ pub async fn update_install(app: AppHandle, version: String, sha256: String) -> 
     if !valid_version(&version) || !valid_sha256(&sha256) {
         return Err(crate::i18n::tr("неверные данные обновления", "invalid update data").into());
     }
-    #[cfg(desktop)]
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app;
+        Err(crate::i18n::tr("обновление скачивается со страницы релиза", "download the update from the release page").into())
+    }
+    #[cfg(windows)]
     {
         let handle = app.clone();
         let dir = std::env::temp_dir();

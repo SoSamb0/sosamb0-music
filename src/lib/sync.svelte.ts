@@ -29,7 +29,7 @@ export interface ResumeOffer {
 
 function fromWhere(client: string): string {
 	if (/android/i.test(client)) return t('с телефона');
-	if (/windows/i.test(client)) return t('с компьютера');
+	if (/windows|linux/i.test(client)) return t('с компьютера');
 	return t('с другого устройства');
 }
 

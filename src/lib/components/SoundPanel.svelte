@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { t } from '$lib/i18n.svelte';
-	import { isMobile } from '$lib/platform';
+	import { isMobile, os } from '$lib/platform';
 	import { app } from '$lib/app.svelte';
 	import { logFreqs, response } from '$lib/eqmath';
 	import { player } from '$lib/player.svelte';
@@ -500,7 +500,7 @@
 				</label>
 				<div class="toggle">
 					<div>
-						<div class="strong">{t('Эксклюзивный режим (WASAPI)')}</div>
+						<div class="strong">{os === 'linux' ? t('Эксклюзивный режим (ALSA)') : t('Эксклюзивный режим (WASAPI)')}</div>
 						<div class="hint">{t('Звук идёт в устройство без изменений. Другие программы в это время не звучат.')}</div>
 					</div>
 					<button class="switch" role="switch" aria-checked={output.exclusive} aria-label={t('Эксклюзивный режим')}
@@ -549,7 +549,7 @@
 							<span class="step">{t('Устройство')}</span>
 							<span>
 								{signal.device.deviceName} · {signal.device.float ? t('32 бит float') : t('{bits} бит', { bits: signal.device.bits })} · {rate(signal.device.rate)}
-								· {signal.device.exclusive ? t('эксклюзивно') : isMobile ? t('через микшер Android') : t('через микшер Windows')}{signal.dithered ? t(' · дизеринг') : ''}
+								· {signal.device.exclusive ? t('эксклюзивно') : isMobile ? t('через микшер Android') : os === 'linux' ? t('через микшер Linux') : t('через микшер Windows')}{signal.dithered ? t(' · дизеринг') : ''}
 							</span>
 						</li>
 					</ol>

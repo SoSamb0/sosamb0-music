@@ -288,6 +288,19 @@ async fn cache_clear(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// `window.__LUMEN_PLATFORM__` (and `__LUMEN_MOBILE__` on phones) for `src/lib/platform.ts`.
+fn platform_script() -> String {
+    let os = if cfg!(target_os = "android") {
+        "android"
+    } else if cfg!(target_os = "linux") {
+        "linux"
+    } else {
+        "windows"
+    };
+    let mobile = if cfg!(mobile) { " window.__LUMEN_MOBILE__ = true;" } else { "" };
+    format!("window.__LUMEN_PLATFORM__ = {{ os: '{os}', update: '{}' }};{mobile}", updater::update_kind())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -302,12 +315,11 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
-    // Tell the interface it runs on a phone before any of its code loads (the user agent is not
-    // a reliable signal inside the app's WebView).
-    #[cfg(mobile)]
+    // Tell the interface where it runs before any of its code loads (the user agent is not a
+    // reliable signal inside the app's WebView).
     let builder = builder.plugin(
         tauri::plugin::Builder::<tauri::Wry>::new("lumen-platform")
-            .js_init_script("window.__LUMEN_MOBILE__ = true;")
+            .js_init_script(platform_script())
             .build(),
     );
     builder

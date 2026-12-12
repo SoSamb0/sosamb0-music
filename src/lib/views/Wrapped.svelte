@@ -3,7 +3,7 @@
 	import { untrack } from 'svelte';
 	import { app, plural } from '$lib/app.svelte';
 	import Icon from '$lib/components/Icon.svelte';
-	import { isMobile } from '$lib/platform';
+	import { isMobile, os } from '$lib/platform';
 	import { player } from '$lib/player.svelte';
 	import { serverHistory } from '$lib/serverHistory.svelte';
 	import { settings } from '$lib/settings.svelte';
@@ -231,7 +231,7 @@
 			{:else if asking || serverHistory.status === 'password'}
 				<form class="ask" onsubmit={connect}>
 					<p class="muted">
-						{t('{n} Его сохранит {n2} в защищённом хранилище, больше спрашивать не придётся.', { n: serverHistory.status === 'password' ? serverHistory.message : t('Введите пароль от сервера — тот же, что при входе.'), n2: isMobile ? 'Android' : 'Windows' })}
+						{t('{n} Его сохранит {n2} в защищённом хранилище, больше спрашивать не придётся.', { n: serverHistory.status === 'password' ? serverHistory.message : t('Введите пароль от сервера — тот же, что при входе.'), n2: isMobile ? 'Android' : os === 'linux' ? t('система') : 'Windows' })}
 					</p>
 					<div class="line">
 						<!-- svelte-ignore a11y_autofocus -->

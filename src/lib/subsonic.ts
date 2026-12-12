@@ -1,6 +1,6 @@
 import { md5 } from './md5';
 import { parseLrc } from './lyrics';
-import { isMobile } from './platform';
+import { os } from './platform';
 import type { Album, AlbumListType, Artist, ArtistInfo, Genre, Lyrics, MusicApi, Playlist, RadioStation, SavedQueue, Song } from './types';
 import { t } from './i18n.svelte';
 
@@ -13,7 +13,7 @@ export interface ServerConfig {
 }
 
 // The device is part of the client name, so a queue saved on the server says where it came from.
-const CLIENT = isMobile ? 'SoSamb0 Music Android' : 'SoSamb0 Music Windows';
+const CLIENT = { windows: 'SoSamb0 Music Windows', linux: 'SoSamb0 Music Linux', android: 'SoSamb0 Music Android' }[os];
 const API_VERSION = '1.16.1';
 
 export function makeServerConfig(url: string, username: string, password: string): ServerConfig {

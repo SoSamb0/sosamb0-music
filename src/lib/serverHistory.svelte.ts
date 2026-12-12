@@ -3,8 +3,8 @@
 // device's own history, so the computer and the phone show the same year.
 //
 // Navidrome serves that history only through its own API, which needs a sign-in with the
-// password. The password is kept by the operating system (Windows Credential Manager, Android
-// Keystore), never in the app's storage; the plays themselves are cached here and fetched
+// password. The password is kept by the operating system (Windows Credential Manager, the
+// Linux keyring, Android Keystore), never in the app's storage; the plays themselves are cached here and fetched
 // incrementally.
 
 import type { HistoryEntry } from './player.svelte';

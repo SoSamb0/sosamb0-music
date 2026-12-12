@@ -2,6 +2,8 @@
 //! password used to read the play history from Navidrome.
 //!
 //! - Windows: the Credential Manager (generic credentials of the signed-in user).
+//! - Linux: the desktop keyring through the Secret Service (GNOME Keyring, KWallet). Without one
+//!   (minimal desktops) saving fails with a message and reading finds nothing.
 //! - Android: encrypted with a key that never leaves the Android Keystore (`MediaBridge.kt`).
 
 #[cfg(windows)]
@@ -48,6 +50,34 @@ mod imp {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod imp {
+    const SERVICE: &str = "SoSamb0 Music";
+
+    fn entry(name: &str) -> Result<keyring::Entry, keyring::Error> {
+        keyring::Entry::new(SERVICE, name)
+    }
+
+    pub fn set(name: &str, value: &str) -> Result<(), String> {
+        entry(name).and_then(|e| e.set_password(value)).map_err(|e| {
+            format!(
+                "{}: {e}",
+                crate::i18n::tr("Связка ключей системы не сохранила пароль", "The system keyring didn't save the password")
+            )
+        })
+    }
+
+    pub fn get(name: &str) -> Option<String> {
+        entry(name).ok()?.get_password().ok()
+    }
+
+    pub fn delete(name: &str) {
+        if let Ok(e) = entry(name) {
+            let _ = e.delete_credential();
+        }
+    }
+}
+
 #[cfg(target_os = "android")]
 mod imp {
     pub fn set(name: &str, value: &str) -> Result<(), String> {
@@ -80,6 +110,32 @@ pub fn secret_get(name: String) -> Option<String> {
 #[tauri::command]
 pub fn secret_delete(name: String) {
     imp::delete(&name)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    /// With no session bus there is no keyring: saving says why, reading finds nothing.
+    #[test]
+    fn missing_keyring_is_not_fatal() {
+        // SAFETY: no other test reads or writes this variable.
+        unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/lumen-test-bus") };
+        let err = super::imp::set("test-no-keyring", "x").unwrap_err();
+        assert!(err.contains("Связка ключей") || err.contains("keyring"), "{err}");
+        assert_eq!(super::imp::get("test-no-keyring"), None);
+        super::imp::delete("test-no-keyring");
+    }
+
+    /// Needs a running, unlocked keyring:
+    /// `dbus-run-session -- sh -c 'echo x | gnome-keyring-daemon --unlock; cargo test --lib -- --ignored round_trip'`
+    #[test]
+    #[ignore]
+    fn round_trip_in_keyring() {
+        let name = "test-secret";
+        super::imp::set(name, "пароль 123").unwrap();
+        assert_eq!(super::imp::get(name).as_deref(), Some("пароль 123"));
+        super::imp::delete(name);
+        assert_eq!(super::imp::get(name), None);
+    }
 }
 
 #[cfg(all(test, windows))]

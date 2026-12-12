@@ -25,6 +25,8 @@ mod formats;
 pub mod output;
 #[cfg(target_os = "android")]
 pub mod output_android;
+#[cfg(target_os = "linux")]
+pub mod output_linux;
 pub mod live;
 pub mod loudness;
 pub mod prefetch;
@@ -40,6 +42,8 @@ pub use engine::{Command, Engine, EngineHandle};
 use output::spawn as spawn_output;
 #[cfg(target_os = "android")]
 use output_android::spawn as spawn_output;
+#[cfg(target_os = "linux")]
+use output_linux::spawn as spawn_output;
 
 /// A request to play one track. `token` identifies the queue entry on the UI side.
 #[derive(Clone, Debug, Deserialize)]
