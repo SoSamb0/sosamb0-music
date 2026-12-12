@@ -3,8 +3,12 @@ use std::path::{Path, PathBuf};
 use crate::audio::deck::Deck;
 use crate::audio::TrackReq;
 
+/// `LUMEN_TESTDATA` points elsewhere when the tests run on another machine (a phone).
 fn testdata(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src/audio/formats/testdata").join(name)
+    std::env::var_os("LUMEN_TESTDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("src/audio/formats/testdata"))
+        .join(name)
 }
 
 fn open(path: &Path) -> Deck {
@@ -331,4 +335,28 @@ fn ape_and_dsd_play_while_downloading() {
     local.fill(usize::MAX);
     assert!(streamed.fifo == local.fifo, "streamed DSD differs from the file");
     let _ = std::fs::remove_file(&dsf);
+}
+
+/// How much faster than real time the decoders run (DSD's filter is the heavy one):
+/// `cargo test --release --lib -- --ignored --nocapture decode_speed`
+#[test]
+#[ignore]
+fn decode_speed() {
+    let mut files = vec![(testdata("ape/multiframe_16s_c2000.ape"), None), (testdata("sine1k.opus"), None)];
+    for (rate, name) in [(2_822_400, "DSD64"), (5_644_800, "DSD128"), (11_289_600, "DSD256")] {
+        let path = std::env::temp_dir().join(format!("lumen-speed-{name}.dsf"));
+        write_dsf(&path, rate, 3.0, 1000.0, 0.5);
+        files.push((path.clone(), Some(path)));
+    }
+    for (path, temp) in files {
+        let started = std::time::Instant::now();
+        let mut deck = open(&path);
+        deck.fill(usize::MAX);
+        let audio = deck.fifo.len() as f64 / 2.0 / f64::from(deck.info.rate);
+        let took = started.elapsed().as_secs_f64();
+        println!("{:>7}: {:>6.0}x real time", deck.info.codec, audio / took);
+        if let Some(p) = temp {
+            let _ = std::fs::remove_file(p);
+        }
+    }
 }
