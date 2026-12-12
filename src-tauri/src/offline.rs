@@ -158,12 +158,7 @@ fn store(shared: &Shared, req: &TrackReq, emit: &impl Fn(OfflineEvent)) -> Resul
 }
 
 fn download(req: &TrackReq, part: &Path, emit: &impl Fn(OfflineEvent)) -> Result<(), String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_recv_response(Some(Duration::from_secs(30)))
-        .user_agent("SoSamb0-Music")
-        .build()
-        .into();
+    let agent = crate::audio::source::stream_agent();
     let resp = agent.get(&req.url).call().map_err(|e| format!("{}: {e}", crate::i18n::tr("нет связи с сервером", "no connection to the server")))?;
     // Subsonic reports errors as a 200 response carrying JSON or XML.
     let kind = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
@@ -181,7 +176,23 @@ fn download(req: &TrackReq, part: &Path, emit: &impl Fn(OfflineEvent)) -> Result
     let mut buf = vec![0u8; 128 * 1024];
     let (mut done, mut reported) = (0u64, 0u64);
     loop {
-        let n = reader.read(&mut buf).map_err(|e| format!("{}: {e}", crate::i18n::tr("загрузка прервалась", "the download broke off")))?;
+        let n = match reader.read(&mut buf) {
+            Ok(n) if n > 0 || total == 0 || done >= total => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            // Dropped mid-file (or closed early): carry on from the byte it stopped at.
+            result => {
+                let broke = match result {
+                    Err(e) => e.to_string(),
+                    Ok(_) => "connection closed early".into(),
+                };
+                if total == 0 {
+                    return Err(format!("{}: {broke}", crate::i18n::tr("загрузка прервалась", "the download broke off")));
+                }
+                reader = crate::audio::source::resume(&agent, &req.url, done, total, &|| false, &std::thread::sleep)
+                    .map_err(|e| format!("{}: {broke}; {e}", crate::i18n::tr("загрузка прервалась", "the download broke off")))?;
+                continue;
+            }
+        };
         if n == 0 {
             break;
         }
@@ -261,4 +272,44 @@ mod tests {
         assert!(find("srv_song1", "flac").is_none());
         let _ = fs::remove_dir_all(&root);
     }
+
+    /// Two answers: the first breaks off at `cut` bytes, the second sends the rest for "bytes=cut-".
+    fn serve_dropping(body: Vec<u8>, cut: usize) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for n in 0..2 {
+                let Ok((mut s, _)) = listener.accept() else { return };
+                let mut buf = [0u8; 2048];
+                let got = s.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..got]).to_ascii_lowercase();
+                if n == 0 {
+                    let h = format!("HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let _ = s.write_all(h.as_bytes());
+                    let _ = s.write_all(&body[..cut]);
+                } else {
+                    assert!(head.contains(&format!("range: bytes={cut}-")), "must ask for the rest only");
+                    let h = format!(
+                        "HTTP/1.1 206 Partial Content\r\nContent-Type: audio/flac\r\nContent-Range: bytes {cut}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len() - 1,
+                        body.len(),
+                        body.len() - cut
+                    );
+                    let _ = s.write_all(h.as_bytes());
+                    let _ = s.write_all(&body[cut..]);
+                }
+            }
+        });
+        format!("http://{addr}/rest/stream")
+    }
+
+    #[test]
+    fn a_dropped_download_resumes() {
+        let part = std::env::temp_dir().join(format!("lumen-offline-resume-{}.part", std::process::id()));
+        let body: Vec<u8> = (0..400_000u32).map(|i| (i * 3 % 251) as u8).collect();
+        download(&req(serve_dropping(body.clone(), 150_000), "srv_drop"), &part, &|_| {}).expect("download resumes");
+        assert_eq!(fs::read(&part).unwrap(), body);
+        let _ = fs::remove_file(&part);
+    }
 }
+

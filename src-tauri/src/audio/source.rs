@@ -21,6 +21,10 @@ use super::TrackReq;
 
 /// How long a read may wait for the network before giving up.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// A connection that delivers nothing for this long is treated as dropped.
+const STALL_TIMEOUT: Duration = Duration::from_secs(15);
+/// Pauses between attempts to pick a dropped download up again: about two minutes in all.
+const RESUME_WAITS: [u64; 8] = [1, 2, 4, 8, 15, 15, 30, 30];
 
 /// Download progress shared between the pump thread, the reader and the engine.
 pub struct Progress {
@@ -34,6 +38,8 @@ pub struct Progress {
     pub readers: AtomicUsize,
     /// Set by the prefetcher: finish the download even when nobody is listening.
     pub keep: AtomicBool,
+    /// The connection dropped and the download is being picked up again; readers keep waiting.
+    pub reconnecting: AtomicBool,
     failed: Mutex<Option<String>>,
     wake: (Mutex<()>, Condvar),
 }
@@ -48,6 +54,7 @@ impl Progress {
             cancel: AtomicBool::new(false),
             readers: AtomicUsize::new(0),
             keep: AtomicBool::new(false),
+            reconnecting: AtomicBool::new(false),
             failed: Mutex::new(None),
             wake: (Mutex::new(()), Condvar::new()),
         }
@@ -106,8 +113,11 @@ pub struct StreamSource {
 impl Read for StreamSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let p = &self.progress;
-        let start = Instant::now();
+        let mut start = Instant::now();
         loop {
+            if p.reconnecting.load(Ordering::Relaxed) {
+                start = Instant::now();
+            }
             let avail = p.downloaded.load(Ordering::Acquire);
             if self.pos < avail {
                 let n = buf.len().min((avail - self.pos) as usize);
@@ -149,12 +159,15 @@ impl Seek for StreamSource {
             SeekFrom::Current(d) => self.pos as i128 + d as i128,
             SeekFrom::End(d) => {
                 let mut total = p.total.load(Ordering::Relaxed);
-                let start = Instant::now();
+                let mut start = Instant::now();
                 // Unknown length: the end is only known once the download completes.
                 while total == 0 {
                     if p.done.load(Ordering::Acquire) {
                         total = p.downloaded.load(Ordering::Acquire);
                         break;
+                    }
+                    if p.reconnecting.load(Ordering::Relaxed) {
+                        start = Instant::now();
                     }
                     if p.error().is_some() || p.cancel.load(Ordering::Relaxed) || start.elapsed() > READ_TIMEOUT {
                         return Err(io::Error::other("stream length unknown"));
@@ -296,12 +309,7 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
         }
     }
 
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_recv_response(Some(Duration::from_secs(20)))
-        .user_agent("SoSamb0-Music")
-        .build()
-        .into();
+    let agent = stream_agent();
     let resp = agent.get(&req.url).call().map_err(|e| format!("request failed: {e}"))?;
 
     let mut body = resp.into_body();
@@ -347,6 +355,7 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
     let pump = progress.clone();
     let cache_dir = cache_dir.to_path_buf();
     let suffix = req.suffix.clone();
+    let url = req.url.clone();
     let spawned = std::thread::Builder::new().name("lumen-download".into()).spawn(move || {
         let mut input = body.into_reader();
         let mut buf = vec![0u8; 64 * 1024];
@@ -355,7 +364,17 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
                 break Err("cancelled".into());
             }
             match input.read(&mut buf) {
-                Ok(0) => break Ok(()),
+                Ok(0) => {
+                    let got = pump.downloaded.load(Ordering::Acquire);
+                    if total == 0 || got >= total {
+                        break Ok(());
+                    }
+                    // The server closed the connection early: carry on from where it stopped.
+                    match resume_stream(&agent, &url, got, total, &pump) {
+                        Ok(next) => input = next,
+                        Err(why) => break Err(format!("connection closed early; {why}")),
+                    }
+                }
                 Ok(n) => {
                     if let Err(e) = writer.write_all(&buf[..n]) {
                         break Err(format!("cache write: {e}"));
@@ -364,7 +383,18 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
                     pump.notify();
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => break Err(format!("download: {e}")),
+                Err(e) => {
+                    // Network dropped (Wi-Fi gone, tunnel, server restart): pick the download up
+                    // at the byte it stopped at instead of ending the track.
+                    let got = pump.downloaded.load(Ordering::Acquire);
+                    if total == 0 {
+                        break Err(format!("download: {e}"));
+                    }
+                    match resume_stream(&agent, &url, got, total, &pump) {
+                        Ok(next) => input = next,
+                        Err(why) => break Err(format!("download: {e}; {why}")),
+                    }
+                }
             }
         };
         let _ = writer.flush();
@@ -404,6 +434,69 @@ pub fn fetch(req: &TrackReq, cache_dir: &Path, cache_limit: u64, reader: bool, k
         return Err(format!("thread: {e}"));
     }
     Ok(Fetch::Downloading((reader_file, progress)))
+}
+
+pub(crate) fn stream_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_recv_response(Some(Duration::from_secs(20)))
+        // A connection that silently stops delivering counts as dropped, so it can be resumed.
+        .timeout_per_read(Some(STALL_TIMEOUT))
+        .user_agent("SoSamb0-Music")
+        .build()
+        .into()
+}
+
+/// Ask for the rest of a download, from byte `from` on, retrying while the network comes back.
+/// Fails at once if the server cannot send a part of the file (it would start over from zero).
+/// `stop` ends the retries early (the track was skipped); `pause` waits between attempts.
+pub(crate) fn resume(
+    agent: &ureq::Agent,
+    url: &str,
+    from: u64,
+    total: u64,
+    stop: &dyn Fn() -> bool,
+    pause: &dyn Fn(Duration),
+) -> Result<ureq::BodyReader<'static>, String> {
+    let mut last = String::from("network unavailable");
+    for wait in RESUME_WAITS {
+        let until = Instant::now() + Duration::from_secs(wait);
+        while Instant::now() < until {
+            if stop() {
+                return Err("cancelled".to_string());
+            }
+            pause(Duration::from_millis(250));
+        }
+        match agent.get(url).header("Range", format!("bytes={from}-")).call() {
+            Ok(resp) => {
+                let range = resp.headers().get("content-range").and_then(|v| v.to_str().ok()).unwrap_or("");
+                if resp.status().as_u16() == 206 && range_starts_at(range, from, total) {
+                    return Ok(resp.into_body().into_reader());
+                }
+                return Err(format!("server can't resume (status {})", resp.status().as_u16()));
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(format!("gave up resuming: {last}"))
+}
+
+/// `resume` for the player's download, telling readers to keep waiting meanwhile.
+fn resume_stream(agent: &ureq::Agent, url: &str, from: u64, total: u64, pump: &Progress) -> Result<ureq::BodyReader<'static>, String> {
+    pump.reconnecting.store(true, Ordering::Relaxed);
+    pump.notify();
+    let result = resume(agent, url, from, total, &|| pump.cancel.load(Ordering::Relaxed), &|d| pump.wait(d));
+    pump.reconnecting.store(false, Ordering::Relaxed);
+    pump.notify();
+    result
+}
+
+/// "bytes 1000-4999/5000" is the rest of a 5000-byte file from byte 1000.
+fn range_starts_at(content_range: &str, from: u64, total: u64) -> bool {
+    let Some(spec) = content_range.trim().strip_prefix("bytes ") else { return false };
+    let Some((span, size)) = spec.split_once('/') else { return false };
+    let Some((start, _)) = span.split_once('-') else { return false };
+    start.trim().parse::<u64>() == Ok(from) && (size.trim() == "*" || size.trim().parse::<u64>() == Ok(total))
 }
 
 /// Open the media for a track: a cache hit, a local file, or a progressive download.
@@ -614,5 +707,102 @@ mod tests {
         assert!(progress.done.load(Ordering::Acquire));
         assert!(is_cached(&dir, "kept", "flac"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A server whose first answer breaks off at `cut` bytes, like Wi-Fi dropping mid-track.
+    /// With `ranges`, later requests for "bytes=N-" get the rest (206), as Navidrome sends them;
+    /// without, every request starts the file over (200). Returns the Range headers it got.
+    fn serve_flaky(body: Vec<u8>, cut: usize, ranges: bool) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/stream", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for (n, stream) in listener.incoming().enumerate() {
+                let Ok(mut stream) = stream else { continue };
+                let body = body.clone();
+                let log = log.clone();
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut line = String::new();
+                    let mut range = String::new();
+                    while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                        if let Some(v) = line.to_ascii_lowercase().strip_prefix("range:") {
+                            range = v.trim().to_string();
+                        }
+                        line.clear();
+                    }
+                    log.lock().unwrap().push(range.clone());
+                    let from = range.strip_prefix("bytes=").and_then(|r| r.trim_end_matches('-').parse::<usize>().ok());
+                    let (head, part) = match from {
+                        Some(from) if ranges => (
+                            format!(
+                                "HTTP/1.1 206 Partial Content\r\nContent-Type: audio/flac\r\nContent-Range: bytes {from}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                body.len() - 1,
+                                body.len(),
+                                body.len() - from
+                            ),
+                            &body[from..],
+                        ),
+                        _ => (
+                            format!("HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()),
+                            if n == 0 { &body[..cut] } else { &body[..] },
+                        ),
+                    };
+                    let _ = stream.write_all(head.as_bytes());
+                    let _ = stream.write_all(part);
+                    // Dropping the socket here ends the first answer early.
+                });
+            }
+        });
+        (url, seen)
+    }
+
+    #[test]
+    fn a_dropped_connection_resumes_where_it_stopped() {
+        let body: Vec<u8> = (0..500_000u32).map(|i| (i * 13 % 251) as u8).collect();
+        let (url, seen) = serve_flaky(body.clone(), 180_000, true);
+        let dir = temp_dir("resume");
+        let track = req(&url, "dropped");
+
+        let mut opened = open(&track, &dir, u64::MAX).unwrap();
+        let mut got = Vec::new();
+        opened.source.read_to_end(&mut got).unwrap();
+        assert!(got == body, "the player must get every byte, in order, across the drop");
+        let progress = opened.progress.clone().unwrap();
+        wait_done(&progress);
+        drop(opened);
+
+        assert_eq!(*seen.lock().unwrap(), vec![String::new(), "bytes=180000-".to_string()]);
+        assert!(!progress.reconnecting.load(Ordering::Relaxed));
+        assert_eq!(fs::read(dir.join("dropped.flac")).unwrap(), body, "the cached copy must be whole");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_server_without_ranges_still_fails_cleanly() {
+        let body = vec![7u8; 300_000];
+        let (url, seen) = serve_flaky(body, 100_000, false);
+        let dir = temp_dir("noresume");
+        let track = req(&url, "noranges");
+
+        let mut opened = open(&track, &dir, u64::MAX).unwrap();
+        let mut got = Vec::new();
+        assert!(opened.source.read_to_end(&mut got).is_err(), "a half track must not pass for a whole one");
+        assert_eq!(got.len(), 100_000);
+        drop(opened);
+        // One resume attempt, answered with the whole file again: no endless retrying.
+        assert_eq!(seen.lock().unwrap().len(), 2);
+        assert!(!is_cached(&dir, "noranges", "flac"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn content_range_must_continue_the_same_file() {
+        assert!(range_starts_at("bytes 1000-4999/5000", 1000, 5000));
+        assert!(range_starts_at("bytes 1000-4999/*", 1000, 5000));
+        assert!(!range_starts_at("bytes 0-4999/5000", 1000, 5000));
+        assert!(!range_starts_at("bytes 1000-5999/6000", 1000, 5000), "a different file");
+        assert!(!range_starts_at("", 1000, 5000));
     }
 }
