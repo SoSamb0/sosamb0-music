@@ -411,7 +411,7 @@ mod ipc {
 
     /// Where Discord listens: `discord-ipc-0` to `-9` in the runtime folder, plain or inside the
     /// Flatpak and Snap sandboxes' folders.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     fn candidates() -> Vec<std::path::PathBuf> {
         let mut dirs: Vec<std::path::PathBuf> = Vec::new();
         for var in ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"] {
@@ -438,6 +438,12 @@ mod ipc {
         Some(Box::new(pipe))
     }
 
+    /// No desktop Discord on phones.
+    #[cfg(not(any(windows, target_os = "linux")))]
+    fn candidates() -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
+
     #[cfg(unix)]
     fn connect(path: &std::path::Path) -> Option<Box<dyn Pipe>> {
         let sock = std::os::unix::net::UnixStream::connect(path).ok()?;
@@ -448,6 +454,9 @@ mod ipc {
 
     impl Conn {
         pub fn open(app_id: &str) -> Result<Conn, String> {
+            if cfg!(not(any(windows, target_os = "linux"))) {
+                return Err(crate::i18n::tr("Discord поддерживается только в Windows и Linux", "Discord is supported on Windows and Linux only").into());
+            }
             Self::open_at(&candidates(), app_id)
         }
 

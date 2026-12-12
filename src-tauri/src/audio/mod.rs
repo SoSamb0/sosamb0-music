@@ -14,8 +14,8 @@
 
 pub mod analyzer;
 pub mod backend;
-// Android outputs float only and has a single device, so some formats and fields go unused there.
-#[cfg_attr(target_os = "android", allow(dead_code))]
+// Android and Linux don't use every wire format (24 bits in 32 is WASAPI's), so some go unused there.
+#[cfg_attr(any(target_os = "android", target_os = "linux"), allow(dead_code))]
 pub mod convert;
 pub mod deck;
 pub mod dsp;

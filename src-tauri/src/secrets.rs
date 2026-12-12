@@ -97,17 +97,20 @@ mod imp {
     }
 }
 
-#[tauri::command]
+// Async: a locked keyring may ask the user to unlock it, which must not hold up the interface.
+#[tauri::command(async)]
 pub fn secret_set(name: String, value: String) -> Result<(), String> {
     imp::set(&name, &value)
 }
 
-#[tauri::command]
+// Async: a locked keyring may ask the user to unlock it, which must not hold up the interface.
+#[tauri::command(async)]
 pub fn secret_get(name: String) -> Option<String> {
     imp::get(&name)
 }
 
-#[tauri::command]
+// Async: a locked keyring may ask the user to unlock it, which must not hold up the interface.
+#[tauri::command(async)]
 pub fn secret_delete(name: String) {
     imp::delete(&name)
 }

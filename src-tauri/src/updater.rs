@@ -65,15 +65,14 @@ fn appimage_target() -> Option<std::path::PathBuf> {
     if !path.is_file() {
         return None;
     }
-    let dir = path.parent()?;
-    let probe = dir.join(format!(".sosamb0-music-write-test-{}", std::process::id()));
-    std::fs::File::create(&probe).ok()?;
-    let _ = std::fs::remove_file(&probe);
-    Some(path)
+    let dir = std::ffi::CString::new(path.parent()?.as_os_str().as_encoded_bytes()).ok()?;
+    // SAFETY: a valid NUL-terminated path; access() only reads it.
+    let writable = unsafe { libc::access(dir.as_ptr(), libc::W_OK) } == 0;
+    writable.then_some(path)
 }
 
 /// Put the downloaded AppImage `new` in place of `target` (same folder, so the rename is atomic).
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn replace_appimage(new: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
@@ -244,7 +243,7 @@ mod tests {
         assert!(!valid_sha256("sha256:abc"));
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("lumen-update-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -252,7 +251,7 @@ mod tests {
         dir
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn replace_appimage_swaps_and_makes_executable() {
         use std::os::unix::fs::PermissionsExt;
@@ -267,7 +266,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn replace_refuses_unwritable_target() {
         use std::os::unix::fs::PermissionsExt;

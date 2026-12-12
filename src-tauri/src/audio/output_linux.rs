@@ -157,8 +157,10 @@ fn set_buffer(pcm: &PCM, hw: &HwParams) -> Result<usize, alsa::Error> {
 /// The DAC itself, at exactly `rate`, in its deepest integer format.
 fn open_direct(device_id: &str, rate: u32) -> Result<(Stream, DeviceFormat), DirectError> {
     use crate::i18n::tr;
-    let pcm = PCM::new(device_id, Direction::Playback, false).map_err(DirectError::from_alsa)?;
-    let (fmt, bits) = {
+    // Non-blocking: a blocking open of a busy `hw` device waits until the owner lets go, instead
+    // of saying "busy". Writes wait with `snd_pcm_wait` first, so they stay effectively blocking.
+    let pcm = PCM::new(device_id, Direction::Playback, true).map_err(DirectError::from_alsa)?;
+    let (fmt, bits, chunk) = {
         let hw = HwParams::any(&pcm).map_err(DirectError::from_alsa)?;
         hw.set_access(Access::RWInterleaved).map_err(DirectError::from_alsa)?;
         hw.set_channels(CHANNELS as u32)
@@ -169,10 +171,9 @@ fn open_direct(device_id: &str, rate: u32) -> Result<(Stream, DeviceFormat), Dir
         let (format, fmt) = pick_format(|f| hw.test_format(f).is_ok())
             .ok_or_else(|| DirectError::Refused(tr("ЦАП не принимает целочисленный звук", "the DAC takes no integer format").into()))?;
         hw.set_format(format).map_err(DirectError::from_alsa)?;
-        set_buffer(&pcm, &hw).map_err(DirectError::from_alsa)?;
-        (fmt, fmt.bits())
+        let chunk = set_buffer(&pcm, &hw).map_err(DirectError::from_alsa)?;
+        (fmt, fmt.bits(), chunk)
     };
-    let chunk = pcm.hw_params_current().and_then(|h| h.get_period_size()).map_or(1024, |p| p.max(64) as usize);
     // `hw` never converts, but check anyway: anything else would not be bit-perfect.
     let actual = pcm.hw_params_current().and_then(|h| h.get_rate()).map_err(DirectError::from_alsa)?;
     if actual != rate {
@@ -193,7 +194,7 @@ fn open_direct(device_id: &str, rate: u32) -> Result<(Stream, DeviceFormat), Dir
 /// The system sound through `name` (`default`): float if it takes it, at the sound server's rate.
 fn open_shared(name: &str) -> Result<(Stream, DeviceFormat), String> {
     let err = |e: alsa::Error| format!("ALSA {name}: {e}");
-    let pcm = PCM::new(name, Direction::Playback, false).map_err(err)?;
+    let pcm = PCM::new(name, Direction::Playback, true).map_err(err)?;
     let (fmt, rate, chunk) = {
         let hw = HwParams::any(&pcm).map_err(err)?;
         hw.set_access(Access::RWInterleaved).map_err(err)?;
@@ -344,6 +345,10 @@ impl Output {
                 let _ = reply.send(answer);
             }
             OutCmd::Start => {
+                // Resumed before a pause had finished fading: keep playing, the pause is over.
+                if let Some(Pending::Pause { reply, .. }) = self.pending.take_if(|p| matches!(p, Pending::Pause { .. })) {
+                    let _ = reply.send(());
+                }
                 if let (Some(s), false) = (&self.stream, self.running) {
                     if matches!(s.pcm.state(), State::Setup | State::XRun | State::Suspended) {
                         s.reset();
@@ -439,7 +444,10 @@ impl Output {
             return Ok(());
         };
         let queued = self.consumer.slots() / CHANNELS;
-        let frames = queued.min(s.chunk);
+        // While fading out, take only what the fade needs: whatever is left in the ring is the
+        // music to resume with (a pause) or is thrown away anyway (a flush).
+        let limit = if self.fade_out { (self.gain.current / self.gain.step).ceil() as usize } else { s.chunk };
+        let frames = queued.min(s.chunk).min(limit);
         self.gain.target = if self.fade_out { 0.0 } else { level };
 
         if frames > 0 {
@@ -481,6 +489,7 @@ impl Output {
                 }
                 match s.pcm.io_bytes().writei(&s.bytes[done * frame_bytes..frames * frame_bytes]) {
                     Ok(n) => done += n,
+                    Err(e) if e.errno() == libc::EAGAIN => {}
                     // Underrun (the ring ran dry, e.g. while a stream buffers) or a suspend:
                     // get ready again and go on; anything else, like an unplugged DAC, is fatal.
                     Err(e) => s.pcm.try_recover(e, true)?,
@@ -491,6 +500,11 @@ impl Output {
             if self.fade_out {
                 // Nothing is playing, so there is nothing to fade.
                 self.gain.current = 0.0;
+            }
+            // The device starts by itself once half its buffer is filled; a shorter tail (the end
+            // of the queue after a stall) has to be started by hand or it would never play.
+            if s.pcm.state() == State::Prepared && s.in_device() > 0 {
+                let _ = s.pcm.start();
             }
             // Ring is empty: let the device play what it has instead of spinning.
             std::thread::sleep(Duration::from_millis(5));
@@ -575,6 +589,41 @@ mod tests {
         if let Ok((_, format)) = open(true, Some("hw:CARD=NoSuchCard,DEV=0"), 44_100) {
             assert!(!format.exclusive && format.note.is_some());
         }
+    }
+
+    /// A pause fades out and stops, but leaves the rest of the queued music in the ring for the
+    /// resume. Needs a sound device: `cargo test --lib -- --ignored pause_keeps`.
+    #[test]
+    #[ignore]
+    fn pause_keeps_the_rest_of_the_music() {
+        let rate = 48_000usize;
+        let total = rate;
+        let (mut producer, consumer) = rtrb::RingBuffer::<f64>::new(2 * rate * CHANNELS);
+        let shared = Arc::new(OutShared::new());
+        let tx = spawn(consumer, shared.clone());
+        let (reply, answer) = crossbeam_channel::bounded(1);
+        tx.send(OutCmd::Open { device_id: None, exclusive: false, rate: rate as u32, reply }).unwrap();
+        answer.recv().unwrap().unwrap();
+        // A second of tone, then play for 0.2 s and pause.
+        for i in 0..total {
+            let v = 0.05 * (2.0 * std::f64::consts::PI * 440.0 * i as f64 / rate as f64).sin();
+            producer.push(v).unwrap();
+            producer.push(v).unwrap();
+        }
+        tx.send(OutCmd::Start).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        let (reply, paused) = crossbeam_channel::bounded(1);
+        let asked = Instant::now();
+        tx.send(OutCmd::Pause(reply)).unwrap();
+        paused.recv_timeout(Duration::from_millis(500)).expect("pause answered within the engine's wait");
+        println!("pause took {:?}", asked.elapsed());
+        let left = (2 * rate * CHANNELS - producer.slots()) / CHANNELS;
+        let played = shared.frames_played.load(Ordering::Acquire) as usize;
+        println!("left in the ring: {left} frames, played {played}");
+        // What went out: 0.2 s, the device buffer (played out before the fade) and the 12 ms fade.
+        // Everything else waits for the resume.
+        assert!(left > total / 2, "the pause swallowed the music: {left} left");
+        assert_eq!(played + left, total, "every frame is either played or still queued");
     }
 
     /// Plays a quiet 440 Hz tone for a second on `default`: `cargo test --lib -- --ignored plays_a_second`.
