@@ -382,9 +382,9 @@ pub mod covers {
     }
 }
 
-/// Discord's local IPC: length-prefixed JSON frames over a named pipe.
+/// Discord's local IPC: length-prefixed JSON frames over a named pipe (Windows) or a Unix socket
+/// (Linux).
 mod ipc {
-    use std::fs::File;
     use std::io::{Read, Write};
 
     use serde_json::{json, Value};
@@ -395,39 +395,82 @@ mod ipc {
         Rejected(String),
     }
 
+    pub trait Pipe: Read + Write + Send {}
+    impl<T: Read + Write + Send> Pipe for T {}
+
     pub struct Conn {
-        pipe: File,
+        pipe: Box<dyn Pipe>,
         nonce: u64,
     }
 
-    impl Conn {
-        #[cfg(windows)]
-        pub fn open(app_id: &str) -> Result<Conn, String> {
-            if !app_id.chars().all(|c| c.is_ascii_digit()) {
-                return Err(crate::i18n::tr("ID приложения должен состоять из цифр", "the application ID must be digits only").into());
+    /// Where Discord listens: `discord-ipc-0` to `-9`.
+    #[cfg(windows)]
+    fn candidates() -> Vec<std::path::PathBuf> {
+        (0..10).map(|i| format!(r"\\.\pipe\discord-ipc-{i}").into()).collect()
+    }
+
+    /// Where Discord listens: `discord-ipc-0` to `-9` in the runtime folder, plain or inside the
+    /// Flatpak and Snap sandboxes' folders.
+    #[cfg(unix)]
+    fn candidates() -> Vec<std::path::PathBuf> {
+        let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+        for var in ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"] {
+            if let Some(v) = std::env::var_os(var).filter(|v| !v.is_empty()) {
+                dirs.push(v.into());
             }
-            for i in 0..10 {
-                let path = format!(r"\\.\pipe\discord-ipc-{i}");
-                let Ok(pipe) = std::fs::OpenOptions::new().read(true).write(true).open(&path) else { continue };
-                let mut conn = Conn { pipe, nonce: 0 };
-                conn.send(0, &json!({ "v": 1, "client_id": app_id })).map_err(|e| e.to_string())?;
-                let (op, reply) = conn.recv().map_err(|e| e.to_string())?;
-                if op == 2 || reply["evt"] != "READY" {
-                    let code = reply["code"].as_i64().unwrap_or(0);
-                    return Err(if code == 4000 {
-                        crate::i18n::tr("Discord не знает такого ID приложения", "Discord doesn't know this application ID").into()
-                    } else {
-                        format!("{}: {}", crate::i18n::tr("Discord отказал", "Discord refused"), reply["message"].as_str().unwrap_or(crate::i18n::tr("неизвестная ошибка", "unknown error")))
-                    });
+        }
+        dirs.push("/tmp".into());
+        dirs.dedup();
+        let mut out = Vec::new();
+        for i in 0..10 {
+            for dir in &dirs {
+                for sub in ["", "app/com.discordapp.Discord", "snap.discord", ".flatpak/dev.vencord.Vesktop/xdg-run"] {
+                    out.push(dir.join(sub).join(format!("discord-ipc-{i}")));
                 }
-                return Ok(conn);
             }
-            Err(crate::i18n::tr("Discord не запущен", "Discord isn't running").into())
+        }
+        out
+    }
+
+    #[cfg(windows)]
+    fn connect(path: &std::path::Path) -> Option<Box<dyn Pipe>> {
+        let pipe = std::fs::OpenOptions::new().read(true).write(true).open(path).ok()?;
+        Some(Box::new(pipe))
+    }
+
+    #[cfg(unix)]
+    fn connect(path: &std::path::Path) -> Option<Box<dyn Pipe>> {
+        let sock = std::os::unix::net::UnixStream::connect(path).ok()?;
+        // A socket that accepts but never answers must not hang the status thread.
+        let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+        Some(Box::new(sock))
+    }
+
+    impl Conn {
+        pub fn open(app_id: &str) -> Result<Conn, String> {
+            Self::open_at(&candidates(), app_id)
         }
 
-        #[cfg(not(windows))]
-        pub fn open(_app_id: &str) -> Result<Conn, String> {
-            Err(crate::i18n::tr("Discord поддерживается только в Windows", "Discord is supported on Windows only").into())
+        /// Handshake with the first of `paths` that accepts a connection.
+        fn open_at(paths: &[std::path::PathBuf], app_id: &str) -> Result<Conn, String> {
+            if app_id.is_empty() || !app_id.chars().all(|c| c.is_ascii_digit()) {
+                return Err(crate::i18n::tr("ID приложения должен состоять из цифр", "the application ID must be digits only").into());
+            }
+            let Some(pipe) = paths.iter().find_map(|p| connect(p)) else {
+                return Err(crate::i18n::tr("Discord не запущен", "Discord isn't running").into());
+            };
+            let mut conn = Conn { pipe, nonce: 0 };
+            conn.send(0, &json!({ "v": 1, "client_id": app_id })).map_err(|e| e.to_string())?;
+            let (op, reply) = conn.recv().map_err(|e| e.to_string())?;
+            if op == 2 || reply["evt"] != "READY" {
+                let code = reply["code"].as_i64().unwrap_or(0);
+                return Err(if code == 4000 {
+                    crate::i18n::tr("Discord не знает такого ID приложения", "Discord doesn't know this application ID").into()
+                } else {
+                    format!("{}: {}", crate::i18n::tr("Discord отказал", "Discord refused"), reply["message"].as_str().unwrap_or(crate::i18n::tr("неизвестная ошибка", "unknown error")))
+                });
+            }
+            Ok(conn)
         }
 
         fn send(&mut self, op: u32, payload: &Value) -> std::io::Result<()> {
@@ -511,15 +554,59 @@ mod ipc {
 
             let path = std::env::temp_dir().join(format!("lumen-ipc-frame-{}", std::process::id()));
             let file = std::fs::OpenOptions::new().create(true).truncate(true).read(true).write(true).open(&path).unwrap();
-            let mut conn = Conn { pipe: file, nonce: 0 };
+            let mut conn = Conn { pipe: Box::new(file), nonce: 0 };
             conn.send(0, &payload).unwrap();
             drop(conn);
             assert_eq!(std::fs::read(&path).unwrap(), expected);
 
-            let mut conn = Conn { pipe: std::fs::File::open(&path).unwrap(), nonce: 0 };
+            let mut conn = Conn { pipe: Box::new(std::fs::File::open(&path).unwrap()), nonce: 0 };
             let (op, back) = conn.recv().unwrap();
             assert_eq!((op, back), (0, payload));
             let _ = std::fs::remove_file(&path);
+        }
+
+        /// A stand-in Discord on a Unix socket: reads the handshake, answers with `reply`.
+        #[cfg(unix)]
+        fn fake_discord(name: &str, reply_op: u32, reply: Value) -> std::path::PathBuf {
+            let dir = std::env::temp_dir().join(format!("lumen-discord-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("discord-ipc-0");
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            std::thread::spawn(move || {
+                let (sock, _) = listener.accept().unwrap();
+                let mut conn = Conn { pipe: Box::new(sock), nonce: 0 };
+                let (op, hello) = conn.recv().unwrap();
+                assert_eq!(op, 0);
+                assert_eq!(hello["client_id"], "123");
+                conn.send(reply_op, &reply).unwrap();
+            });
+            path
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn handshake_over_unix_socket() {
+            let path = fake_discord("ok", 1, json!({ "cmd": "DISPATCH", "evt": "READY" }));
+            let missing = path.with_file_name("discord-ipc-9");
+            assert!(Conn::open_at(&[missing, path.clone()], "123").is_ok());
+            let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn unknown_app_id_is_explained() {
+            let path = fake_discord("bad", 2, json!({ "code": 4000, "message": "Invalid Client ID" }));
+            let err = Conn::open_at(&[path.clone()], "123").err().unwrap();
+            assert!(err.contains("не знает такого ID") || err.contains("doesn't know this"), "{err}");
+            let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        }
+
+        #[test]
+        fn nothing_listening_means_not_running() {
+            let path = std::env::temp_dir().join("lumen-no-discord-here").join("discord-ipc-0");
+            let err = Conn::open_at(&[path], "123").err().unwrap();
+            assert!(err.contains("не запущен") || err.contains("isn't running"), "{err}");
         }
     }
 }
