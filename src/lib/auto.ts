@@ -185,6 +185,16 @@ async function search(words: string) {
 	if (found.albums.length) return play(`al:${found.albums[0].id}`);
 }
 
+/** The car played on its own while the app was closed (CarMode.kt): carry on from there. */
+function handoff(json: string) {
+	try {
+		const { songs, index, position, playing } = JSON.parse(json) as { songs: Song[]; index: number; position: number; playing: boolean };
+		if (Array.isArray(songs) && songs.length) player.adopt(songs, index, position, playing);
+	} catch {
+		// Malformed: keep the queue the interface restored.
+	}
+}
+
 /** Handle the Android Auto actions; false for anything else. */
 export function autoAction(action: string): boolean {
 	if (action.startsWith('browse:')) {
@@ -192,6 +202,7 @@ export function autoAction(action: string): boolean {
 		browse(Number(request), parent.join(':'));
 	} else if (action.startsWith('auto-play:')) play(action.slice(10));
 	else if (action.startsWith('auto-search:')) search(action.slice(12));
+	else if (action.startsWith('car-handoff:')) handoff(action.slice(12));
 	else return false;
 	return true;
 }

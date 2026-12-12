@@ -100,6 +100,7 @@ object MediaBridge {
     if (session != null) return
     app = context.applicationContext
     Lang.load(app)
+    CarMode.init(app)
     System.loadLibrary("lumen_lib")
     nativeInit()
     val s = MediaSessionCompat(app, "SoSamb0 Music")
@@ -111,8 +112,14 @@ object MediaBridge {
       override fun onSkipToPrevious() = send("previous")
       override fun onSeekTo(pos: Long) = send("seek:${pos / 1000.0}")
       // Android Auto: an item picked on the car's screen, or "play … on SoSamb0 Music".
-      override fun onPlayFromMediaId(mediaId: String, extras: android.os.Bundle?) = send("auto-play:$mediaId")
-      override fun onPlayFromSearch(query: String?, extras: android.os.Bundle?) = send("auto-search:${query.orEmpty()}")
+      // Without the interface (the app was never opened since the phone started) the car mode
+      // answers instead: see CarMode.
+      override fun onPlayFromMediaId(mediaId: String, extras: android.os.Bundle?) {
+        if (interfaceUp) send("auto-play:$mediaId") else CarMode.play(mediaId)
+      }
+      override fun onPlayFromSearch(query: String?, extras: android.os.Bundle?) {
+        if (interfaceUp) send("auto-search:${query.orEmpty()}") else CarMode.search(query.orEmpty())
+      }
 
       // Headset and Bluetooth keys. The library's own handling drops separate PLAY and PAUSE
       // keys (Bluetooth headphones send those rather than PLAY_PAUSE), so map them here.
@@ -208,6 +215,7 @@ object MediaBridge {
   fun ready(): Boolean = session != null
 
   fun send(action: String) {
+    if (CarPlayer.active) return CarPlayer.handle(action)
     try {
       nativeAction(action)
     } catch (_: Throwable) {
@@ -538,7 +546,11 @@ object MediaBridge {
   @JvmStatic
   fun autoReady() {
     interfaceUp = true
-    main.post { LibraryService.refresh() }
+    main.post {
+      // The car was playing on its own: the interface carries on from there.
+      CarPlayer.handoff()?.let { send("car-handoff:$it") }
+      LibraryService.refresh()
+    }
   }
 
   /** The activity (and with it the interface) is gone. */
@@ -550,16 +562,11 @@ object MediaBridge {
   fun browse(parent: String, done: (List<MediaBrowserCompat.MediaItem>) -> Unit) {
     main.post {
       if (!interfaceUp) {
-        if (info == null) {
-          // Shown full-screen by Android Auto instead of an empty library.
-          session?.setPlaybackState(
-            PlaybackStateCompat.Builder()
-              .setState(PlaybackStateCompat.STATE_ERROR, 0, 0f)
-              .setErrorMessage(PlaybackStateCompat.ERROR_CODE_APP_ERROR, tr("Откройте SoSamb0 Music на телефоне — после этого библиотека появится здесь", "Open SoSamb0 Music on your phone and the library will appear here"))
-              .build()
-          )
+        // The app hasn't been opened since the phone started: answer from the server directly.
+        thread(name = "lumen-car-browse") {
+          val items = CarMode.children(parent)
+          main.post { done(items) }
         }
-        done(emptyList())
         return@post
       }
       val request = nextRequest++

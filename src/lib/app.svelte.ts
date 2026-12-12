@@ -2,7 +2,8 @@ import { DemoApi } from './demo';
 import { serverHistory } from './serverHistory.svelte';
 import { settings } from './settings.svelte';
 import { makeServerConfig, Subsonic } from './subsonic';
-import { useSimulatedEngine } from './tauri';
+import { invoke, useSimulatedEngine } from './tauri';
+import { isMobile } from './platform';
 import { setFullscreen } from './window';
 import type { MusicApi, Playlist } from './types';
 import { t } from './i18n.svelte';
@@ -162,6 +163,7 @@ class App {
 	private open(api: MusicApi, simulated: boolean) {
 		useSimulatedEngine(simulated);
 		this.api = api;
+		this.rememberForCar();
 		this.history = [{ name: 'home' }];
 		this.cursor = 0;
 		this.refreshPlaylists().then(() => {
@@ -181,7 +183,26 @@ class App {
 		settings.data.demo = false;
 		settings.save();
 		this.api = null;
+		this.rememberForCar();
 		this.playlists = [];
+	}
+
+	/**
+	 * Android Auto can start without the interface (after the phone restarts): the phone then
+	 * talks to the server itself (CarMode.kt), with this copy of the connection, kept encrypted
+	 * in the Keystore like the history password.
+	 */
+	private rememberForCar() {
+		if (!isMobile) return;
+		const server = this.api instanceof Subsonic && settings.data.server;
+		if (!server) {
+			invoke('secret_delete', { name: 'car-server' }).catch(() => {});
+			return;
+		}
+		const { url, username, token, salt } = server;
+		const { wifi, mobile } = settings.data.stream;
+		const value = JSON.stringify({ id: this.api!.id, url, username, token, salt, wifiKbps: wifi, mobileKbps: mobile });
+		invoke('secret_set', { name: 'car-server', value }).catch(() => {});
 	}
 
 	async refreshPlaylists() {

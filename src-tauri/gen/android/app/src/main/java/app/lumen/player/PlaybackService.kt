@@ -25,12 +25,21 @@ class PlaybackService : Service() {
     private const val ID = 1
     private const val ACTION_REFRESH = "refresh"
 
+    /**
+     * Started with startForegroundService and not yet in the foreground. Android kills the app if
+     * such a service is stopped before it calls startForeground, so it must go through
+     * onStartCommand even when playback has already ended again.
+     */
+    @Volatile private var awaitingForeground = false
+
     /** Show or update the notification (starts the service if needed). */
     fun refresh(context: Context) {
       val intent = Intent(context, PlaybackService::class.java).setAction(ACTION_REFRESH)
       try {
-        if (MediaBridge.info?.state == "playing") ContextCompat.startForegroundService(context, intent)
-        else context.startService(intent)
+        if (MediaBridge.info?.state == "playing") {
+          awaitingForeground = true
+          ContextCompat.startForegroundService(context, intent)
+        } else context.startService(intent)
       } catch (_: Exception) {
         // Not allowed to start from the background right now; the next update from the
         // foreground will.
@@ -38,6 +47,8 @@ class PlaybackService : Service() {
     }
 
     fun stop(context: Context) {
+      // Its onStartCommand is on the way: it enters the foreground and then stops itself.
+      if (awaitingForeground) return
       context.stopService(Intent(context, PlaybackService::class.java))
     }
   }
@@ -49,26 +60,36 @@ class PlaybackService : Service() {
       null, ACTION_REFRESH -> {}
       else -> MediaBridge.send(action)
     }
-    show()
+    val mustForeground = awaitingForeground
+    awaitingForeground = false
+    show(mustForeground)
     return START_NOT_STICKY
   }
 
-  private fun show() {
+  private val type get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
+
+  /** Keep the promise made by startForegroundService, even if only for a moment. */
+  private fun enterForeground(notification: Notification) {
+    try {
+      ServiceCompat.startForeground(this, ID, notification, type)
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun show(mustForeground: Boolean) {
     val info = MediaBridge.info
     if (info == null || info.state == "stopped" || info.title.isEmpty()) {
+      if (mustForeground) {
+        channel()
+        enterForeground(NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_player).setContentTitle("SoSamb0 Music").build())
+      }
       ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
       stopSelf()
       return
     }
-    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (manager.getNotificationChannel(CHANNEL) == null) {
-      val channel = NotificationChannel(CHANNEL, tr("Воспроизведение", "Playback"), NotificationManager.IMPORTANCE_LOW)
-      channel.setShowBadge(false)
-      manager.createNotificationChannel(channel)
-    }
+    val manager = channel()
     val notification = build(info)
     if (info.state == "playing") {
-      val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
       try {
         ServiceCompat.startForeground(this, ID, notification, type)
       } catch (_: Exception) {
@@ -76,9 +97,20 @@ class PlaybackService : Service() {
       }
     } else {
       // Paused: the notification stays (to resume from it) but can be swiped away.
+      if (mustForeground) enterForeground(notification)
       ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
       manager.notify(ID, notification)
     }
+  }
+
+  private fun channel(): NotificationManager {
+    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (manager.getNotificationChannel(CHANNEL) == null) {
+      val channel = NotificationChannel(CHANNEL, tr("Воспроизведение", "Playback"), NotificationManager.IMPORTANCE_LOW)
+      channel.setShowBadge(false)
+      manager.createNotificationChannel(channel)
+    }
+    return manager
   }
 
   private fun button(action: String, icon: Int, title: String, code: Int): NotificationCompat.Action {

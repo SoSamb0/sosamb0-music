@@ -110,6 +110,8 @@ class Player {
 	private lyricsFor: string | null = null;
 	private saveTimer: ReturnType<typeof setTimeout> | undefined;
 	private started = false;
+	/** A queue from the car that arrived before init (see adopt). */
+	private pendingAdopt: [Song[], number, number, boolean] | null = null;
 	/** Where to start the current track when playback is next started (a queue taken from another device). */
 	private resumeAt = 0;
 
@@ -143,6 +145,11 @@ class Player {
 		}
 		// Demo and real servers use different engines, so settings are sent again each time.
 		this.restore();
+		if (this.pendingAdopt) {
+			const [songs, index, position, playing] = this.pendingAdopt;
+			this.pendingAdopt = null;
+			this.adopt(songs, index, position, playing);
+		}
 		this.flushScrobbles();
 		settings.pushAll();
 	}
@@ -546,6 +553,20 @@ class Player {
 	/** Tune in to an internet radio station. */
 	playRadio(station: { id: string; name: string; streamUrl: string; homePageUrl?: string }) {
 		this.play([{ id: `radio:${station.id}`, title: station.name, artist: t('Интернет-радио'), album: station.homePageUrl ?? '', radioUrl: station.streamUrl, duration: 0 }]);
+	}
+
+	/**
+	 * Take over a queue the car played while the interface was closed (Android Auto's car mode),
+	 * at the same track and second, playing or paused as it was.
+	 */
+	adopt(songs: Song[], index: number, position: number, playing: boolean) {
+		// Before the engine is set up (init), wait for it: init brings the saved queue back first.
+		if (!this.started) {
+			this.pendingAdopt = [songs, index, position, playing];
+			return;
+		}
+		tidyArtists(songs);
+		this.load(songs, index, position, playing);
 	}
 
 	/** Replace the queue and start playing at `start`. */
