@@ -887,5 +887,10 @@
 	"AudioMuse недоступен — подобрано без AudioMuse": "AudioMuse is unreachable — picked without AudioMuse",
 	"Дальше — подобрано AudioMuse": "Up next — picked by AudioMuse",
 	"Дальше — без AudioMuse": "Up next — without AudioMuse",
-	"Радио по треку «{title}» · AudioMuse": "Radio from “{title}” · AudioMuse"
+	"Радио по треку «{title}» · AudioMuse": "Radio from “{title}” · AudioMuse",
+	"Похоже по звучанию": "Similar by sound",
+	"К текущему": "Back to playing",
+	"Включите трек — здесь появятся похожие по звучанию.": "Play a track to see what sounds like it.",
+	"Похожих треков не нашлось.": "No similar tracks found.",
+	"Подобрано AudioMuse": "Picked by AudioMuse"
 }

@@ -16,6 +16,7 @@
 	import { updates } from '$lib/updates.svelte';
 	import { queueSync } from '$lib/sync.svelte';
 	import QueuePanel from '$lib/components/QueuePanel.svelte';
+	import SimilarPanel from '$lib/components/SimilarPanel.svelte';
 	import Sidebar from '$lib/components/Sidebar.svelte';
 	import SoundPanel from '$lib/components/SoundPanel.svelte';
 	import Titlebar from '$lib/components/Titlebar.svelte';
@@ -268,7 +269,7 @@
 				</main>
 				{#if app.panel}
 					<aside class="panel">
-						{#if app.panel === 'queue'}<QueuePanel />{:else}
+						{#if app.panel === 'queue'}<QueuePanel />{:else if app.panel === 'similar'}<SimilarPanel />{:else}
 							<div class="lyrics-head">
 								<h2>{t('Текст')}</h2>
 								{#if player.current}<div class="ellipsis muted">{player.current.title}{player.current.artist ? ` · ${player.current.artist}` : ''}</div>{/if}

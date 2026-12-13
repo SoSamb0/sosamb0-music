@@ -1,6 +1,7 @@
 import { app } from './app.svelte';
 import { player } from './player.svelte';
 import { offline } from './offline.svelte';
+import { isMobile } from './platform';
 import type { Album, Song } from './types';
 import { t } from './i18n.svelte';
 
@@ -141,11 +142,19 @@ function ratingItems(current: number | undefined, rate: (n: number) => void): Me
 	};
 }
 
+/** Open "Similar by sound" for this track: the side panel, or the player screen on a phone. */
+function showSimilar(song: Song) {
+	app.similarSeed = player.current?.id === song.id ? null : song;
+	app.panel = 'similar';
+	if (isMobile) app.nowPlaying = true;
+}
+
 export function songMenu(song: Song, extra: MenuItem[] = []): MenuItem[] {
 	return [
 		{ label: t('Играть следующим'), icon: 'next', action: () => player.playNext([song]) },
 		{ label: t('Добавить в очередь'), icon: 'queue', action: () => player.enqueue([song]) },
 		{ label: t('Радио по треку'), icon: 'radio', action: () => player.radio(song) },
+		{ label: t('Похоже по звучанию'), icon: 'wave', action: () => showSimilar(song) },
 		{ label: '', separator: true },
 		{ label: song.starred ? t('Убрать из избранного') : t('В избранное'), icon: 'heart', action: () => player.toggleStar(song) },
 		{ label: t('Добавить в плейлист'), icon: 'playlist', children: playlistItems(() => [song]) },

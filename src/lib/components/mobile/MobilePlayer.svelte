@@ -10,6 +10,7 @@
 	import Icon from '../Icon.svelte';
 	import LyricsView from '../LyricsView.svelte';
 	import QueuePanel from '../QueuePanel.svelte';
+	import SimilarPanel from '../SimilarPanel.svelte';
 	import SeekBar from '../SeekBar.svelte';
 
 	const song = $derived(player.current);
@@ -28,7 +29,8 @@
 		return { text: signal.source.codec.toUpperCase(), cls: '' };
 	});
 
-	function show(panel: 'lyrics' | 'queue') {
+	function show(panel: 'lyrics' | 'queue' | 'similar') {
+		if (panel === 'similar' && app.panel !== 'similar') app.similarSeed = null;
 		app.panel = app.panel === panel ? null : panel;
 	}
 
@@ -82,7 +84,7 @@
 	<header>
 		<button class="icon-btn" onclick={close} aria-label={t('Свернуть')}><Icon name="down" size={24} /></button>
 		<span class="head muted">
-			{#if view === 'lyrics'}{t('Текст')}{:else if view === 'queue'}{t('Очередь')}{:else}{t('Сейчас играет')}{/if}
+			{#if view === 'lyrics'}{t('Текст')}{:else if view === 'queue'}{t('Очередь')}{:else if view === 'similar'}{t('Похоже по звучанию')}{:else}{t('Сейчас играет')}{/if}
 		</span>
 		<button class="icon-btn" onclick={(e) => song && menu.open(e, songMenu(song), songHeader(song))} disabled={!song} aria-label={t('Ещё')}><Icon name="more" size={22} /></button>
 	</header>
@@ -92,6 +94,8 @@
 			<div class="scroll"><LyricsView large /></div>
 		{:else if view === 'queue'}
 			<div class="scroll"><QueuePanel /></div>
+		{:else if view === 'similar'}
+			<div class="scroll"><SimilarPanel /></div>
 		{:else if song}
 			<div class="art" class:round={settings.data.look.coverShape !== 'square'}><Disc id={song.coverArt} size={800} eager /></div>
 		{/if}
@@ -142,6 +146,7 @@
 		</button>
 		<button class="icon-btn" class:on={!!player.castTarget} onclick={castMenu} aria-label={t('Где играть')}><Icon name="cast" size={22} /></button>
 		<button class="icon-btn" class:on={sleeping} onclick={openSleepMenu} aria-label={t('Таймер сна')}><Icon name="moon" size={22} /></button>
+		<button class="icon-btn" class:on={view === 'similar'} onclick={() => show('similar')} aria-label={t('Похоже по звучанию')}><Icon name="wave" size={22} /></button>
 		<button class="icon-btn" class:on={view === 'queue'} onclick={() => show('queue')} aria-label={t('Очередь')}><Icon name="queue" size={22} /></button>
 	</div>
 </div>

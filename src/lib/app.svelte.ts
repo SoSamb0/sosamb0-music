@@ -6,7 +6,7 @@ import { isAudioMusePlaylist } from './audiomuse/pick';
 import { invoke, useSimulatedEngine } from './tauri';
 import { isMobile } from './platform';
 import { setFullscreen } from './window';
-import type { MusicApi, Playlist } from './types';
+import type { MusicApi, Playlist, Song } from './types';
 import { t } from './i18n.svelte';
 
 export type Route =
@@ -38,7 +38,7 @@ export interface Toast {
 	kind: 'info' | 'error';
 }
 
-export type Panel = 'queue' | 'lyrics' | null;
+export type Panel = 'queue' | 'lyrics' | 'similar' | null;
 
 class App {
 	api = $state<MusicApi | null>(null);
@@ -49,6 +49,8 @@ class App {
 	route = $derived(this.history[this.cursor]);
 
 	panel = $state<Panel>(null);
+	/** The track "Similar by sound" was opened on from a menu; null follows the playing track. */
+	similarSeed = $state<Song | null>(null);
 	nowPlaying = $state(false);
 	soundOpen = $state(false);
 	mini = $state(false);
