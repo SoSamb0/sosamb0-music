@@ -13,8 +13,8 @@
 
 	const look = $derived(settings.data.look);
 	const shape = $derived(small && !look.vinylEverywhere && look.coverShape === 'vinyl' ? 'square' : look.coverShape);
-	/** A record always turns; a round cover only when asked to (small ones only if "everywhere"). */
-	const turns = $derived(shape === 'vinyl' || (shape === 'round' && look.roundSpin && (!small || look.vinylEverywhere)));
+	/** Each shape turns when asked to (small round ones only if "everywhere"). */
+	const turns = $derived((shape === 'vinyl' && look.vinylSpin) || (shape === 'round' && look.roundSpin && (!small || look.vinylEverywhere)));
 
 	/** Spinning up when the music starts takes this long; slowing to a stop on pause, this long. */
 	const SPIN_UP_MS = 600;
@@ -62,11 +62,13 @@
 <div class="disc {shape}" class:small class:turns style:--turn="{look.vinylSeconds}s">
 	<div class="face" bind:this={face}>
 		<Cover {id} {size} {eager} round={shape !== 'square'} />
-		{#if shape === 'vinyl'}
-			<div class="grooves" aria-hidden="true"></div>
-			<div class="hole" aria-hidden="true"></div>
-		{/if}
 	</div>
+	<!-- Outside the turning face: grooves look the same at any angle, and the light on a record
+	     stays where the lamp is. Turning fine rings also shimmers (moiré) on some screens. -->
+	{#if shape === 'vinyl'}
+		<div class="grooves" aria-hidden="true"></div>
+		<div class="hole" aria-hidden="true"></div>
+	{/if}
 </div>
 
 <style>
@@ -78,6 +80,10 @@
 	.disc.round,
 	.disc.vinyl {
 		border-radius: 50%;
+	}
+
+	.disc.vinyl {
+		position: relative;
 	}
 
 	.face {

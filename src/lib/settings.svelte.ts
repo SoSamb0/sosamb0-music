@@ -88,6 +88,8 @@ export interface Look {
 	vinylEverywhere: boolean;
 	/** The round cover turns while music plays, like the record. */
 	roundSpin: boolean;
+	/** The record turns while music plays. */
+	vinylSpin: boolean;
 	/** 'cover' takes the colour from the album art; otherwise a fixed hex colour. */
 	accent: string;
 	appBackdrop: boolean;
@@ -261,6 +263,7 @@ function defaults(): Persisted {
 			vinylSeconds: 12,
 			vinylEverywhere: true,
 			roundSpin: false,
+			vinylSpin: true,
 			accent: 'cover',
 			appBackdrop: true,
 			backdropStrength: 0.42,

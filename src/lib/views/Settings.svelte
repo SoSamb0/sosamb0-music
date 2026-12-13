@@ -366,11 +366,22 @@
 					{/each}
 				</div>
 			</div>
-			{#if look.coverShape === 'round'}
+			{#if look.coverShape !== 'square'}
+				{@const key = look.coverShape === 'vinyl' ? 'vinylSpin' : 'roundSpin'}
 				<div class="row sub">
 					<div class="grow"><div class="strong">{t('Вращать, пока играет музыка')}</div></div>
-					<button class="switch" role="switch" aria-checked={look.roundSpin} aria-label={t('Вращать обложку')} onclick={() => setLook('roundSpin', !look.roundSpin)}></button>
+					<button class="switch" role="switch" aria-checked={look[key]} aria-label={t('Вращать обложку')} onclick={() => setLook(key, !look[key])}></button>
 				</div>
+				{#if look[key]}
+					<div class="row sub">
+						<div class="grow"><div class="strong">{t('Скорость вращения')}</div></div>
+						<div class="seg">
+							{#each [[30, t('Медленно')], [12, t('Обычно')], [1.8, t('Как пластинка')]] as [value, label] (value)}
+								<button class="chip" class:on={look.vinylSeconds === value} onclick={() => setLook('vinylSeconds', value as number)}>{label}</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
 			{/if}
 
 			<div class="row">
@@ -450,15 +461,7 @@
 						</label>
 					{/if}
 				{/if}
-				{#if look.coverShape === 'vinyl' || (look.coverShape === 'round' && look.roundSpin)}
-					<div class="row">
-						<div class="grow"><div class="strong">{t('Скорость вращения')}</div></div>
-						<div class="seg">
-							{#each [[30, t('Медленно')], [12, t('Обычно')], [1.8, t('Как пластинка')]] as [value, label] (value)}
-								<button class="chip" class:on={look.vinylSeconds === value} onclick={() => setLook('vinylSeconds', value as number)}>{label}</button>
-							{/each}
-						</div>
-					</div>
+				{#if (look.coverShape === 'vinyl' && look.vinylSpin) || (look.coverShape === 'round' && look.roundSpin)}
 					<div class="row">
 						<div class="grow"><div class="strong">{t('Крутить и маленькую обложку')}</div></div>
 						<button class="switch" role="switch" aria-checked={look.vinylEverywhere} aria-label={t('Крутить маленькую обложку')} onclick={() => setLook('vinylEverywhere', !look.vinylEverywhere)}></button>
