@@ -26,6 +26,8 @@ export function makeServerConfig(url: string, username: string, password: string
 export class SubsonicError extends Error {
 	/** The server could not be reached at all (as opposed to refusing the request). */
 	unreachable = false;
+	/** Subsonic error code from the server's answer, if it gave one. */
+	code?: number;
 }
 
 function list<T>(value: T[] | T | undefined): T[] {
@@ -108,7 +110,9 @@ export class Subsonic implements MusicApi {
 		if (body.status !== 'ok') {
 			const code = body.error?.code;
 			if (code === 40 || code === 41) throw new SubsonicError(t('Неверный логин или пароль.'));
-			throw new SubsonicError(body.error?.message ?? t('Неизвестная ошибка сервера'));
+			const error = new SubsonicError(body.error?.message ?? t('Неизвестная ошибка сервера'));
+			if (typeof code === 'number') error.code = code;
+			throw error;
 		}
 		tidyArtists(body);
 		return body;
@@ -172,6 +176,25 @@ export class Subsonic implements MusicApi {
 
 	async similarSongs(id: string, count = 50): Promise<Song[]> {
 		return list((await this.call('getSimilarSongs2', { id, count })).similarSongs2?.song);
+	}
+
+	/** Names of the OpenSubsonic extensions the server offers (empty for plain Subsonic servers). */
+	async extensions(): Promise<string[]> {
+		const body = await this.call('getOpenSubsonicExtensions');
+		return list<{ name?: string }>(body.openSubsonicExtensions)
+			.map((e) => e.name ?? '')
+			.filter(Boolean);
+	}
+
+	/**
+	 * Tracks that sound like this one (OpenSubsonic `sonicSimilarity`). Navidrome only relays the
+	 * question to a plugin, so on this server the answer is AudioMuse-AI's own.
+	 */
+	async sonicSimilar(id: string, count: number): Promise<{ song: Song; similarity: number }[]> {
+		const body = await this.call('getSonicSimilarTracks', { id, count });
+		return list<{ entry?: Song; similarity?: number }>(body.sonicMatch)
+			.filter((m) => m.entry?.id)
+			.map((m) => ({ song: m.entry!, similarity: Number(m.similarity) || 0 }));
 	}
 
 	async randomSongs(size: number, genre?: string): Promise<Song[]> {

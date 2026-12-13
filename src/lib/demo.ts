@@ -99,7 +99,9 @@ const starredSongs = new Set<string>();
 
 const playlists: Playlist[] = [
 	{ id: 'pl-0', name: 'Для работы', owner: 'demo', entry: [...songs.values()].filter((_, i) => i % 7 === 0) },
-	{ id: 'pl-1', name: 'Вечер', owner: 'demo', entry: [...songs.values()].filter((_, i) => i % 11 === 3) }
+	{ id: 'pl-1', name: 'Вечер', owner: 'demo', entry: [...songs.values()].filter((_, i) => i % 11 === 3) },
+	// Made by AudioMuse's clustering: kept out of the playlist lists.
+	{ id: 'pl-am', name: 'Calm_Electronic_automatic', owner: 'demo', entry: [...songs.values()].filter((_, i) => i % 9 === 1) }
 ];
 
 const LYRIC_LINES = [
@@ -146,6 +148,15 @@ export class DemoApi implements MusicApi {
 		delay(shuffled([...songs.values()].filter((s) => s.artist === artist), 3).slice(0, count));
 	similarSongs = (id: string, count = 50) =>
 		delay(shuffled([...songs.values()].filter((s) => s.id !== id && s.genre === songs.get(id)?.genre), 17).slice(0, count));
+	song = (id: string) => delay(songs.get(id)!);
+	extensions = () => delay(['sonicSimilarity']);
+	/** "AudioMuse" in the demo: same-genre tracks, closest first. The last album was "never analysed". */
+	sonicSimilar = (id: string, count: number) => {
+		const seed = songs.get(id);
+		if (!seed || seed.albumId === albums[albums.length - 1].id) return Promise.reject(new Error('AudioMuse-AI returned status 404'));
+		const alike = shuffled([...songs.values()].filter((s) => s.id !== id && s.genre === seed.genre), id.length * 31 + id.charCodeAt(id.length - 1));
+		return delay(alike.slice(0, count).map((song, i) => ({ song, similarity: Math.max(0.5, 0.97 - i * 0.012) })));
+	};
 	randomSongs = (size: number, genre?: string) =>
 		delay(shuffled([...songs.values()].filter((s) => !genre || s.genre === genre), Date.now() & 0xffff).slice(0, size));
 

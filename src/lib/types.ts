@@ -148,6 +148,12 @@ export interface MusicApi {
 	topSongs(artist: string, count?: number): Promise<Song[]>;
 	similarSongs(id: string, count?: number): Promise<Song[]>;
 	randomSongs(size: number, genre?: string): Promise<Song[]>;
+	/** One track by id. */
+	song(id: string): Promise<Song>;
+	/** OpenSubsonic extension names; absent on APIs that have none. */
+	extensions?(): Promise<string[]>;
+	/** Tracks that sound alike, with similarity 0..1 (OpenSubsonic `sonicSimilarity`). */
+	sonicSimilar?(id: string, count: number): Promise<{ song: Song; similarity: number }[]>;
 	playlists(): Promise<Playlist[]>;
 	playlist(id: string): Promise<Playlist>;
 	createPlaylist(name: string, songIds: string[]): Promise<void>;
