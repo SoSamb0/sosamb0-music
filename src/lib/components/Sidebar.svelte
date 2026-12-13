@@ -14,12 +14,32 @@
 		{ route: { name: 'artists' }, label: t('Исполнители'), icon: 'artist', match: ['artists', 'artist'] },
 		{ route: { name: 'genres' }, label: t('Жанры'), icon: 'genre', match: ['genres', 'genre'] },
 		{ route: { name: 'favorites' }, label: t('Избранное'), icon: 'heart', match: ['favorites'] },
+	];
+	// Used now and then: behind "More", which opens by itself when one of them is the current page.
+	const MORE: typeof NAV = [
 		{ route: { name: 'downloads' }, label: t('Загруженное'), icon: 'download', match: ['downloads'] },
 		{ route: { name: 'radio' }, label: t('Интернет-радио'), icon: 'radio', match: ['radio'] },
 		{ route: { name: 'stats' }, label: t('Статистика'), icon: 'stats', match: ['stats'] }
 	];
 
 	const current = $derived(app.route);
+
+	/** A section of the sidebar that folds away; remembered between launches. */
+	function foldable(key: string, initial: boolean) {
+		let open = $state(localStorage.getItem(key) === null ? initial : localStorage.getItem(key) === '1');
+		return {
+			get open() {
+				return open;
+			},
+			toggle() {
+				open = !open;
+				localStorage.setItem(key, open ? '1' : '0');
+			}
+		};
+	}
+	const more = foldable('lumen.sidebarMoreOpen', false);
+	const smart = foldable('lumen.sidebarSmartOpen', true);
+	const moreShown = $derived(more.open || MORE.some((m) => m.match.includes(current.name)));
 
 	// The playlist list can be folded away; remembered between launches.
 	const FOLD_KEY = 'lumen.sidebarPlaylistsFolded';
@@ -89,12 +109,30 @@
 				<span>{item.label}</span>
 			</button>
 		{/each}
+		<button class="link more" onclick={more.toggle} aria-expanded={moreShown}>
+			<Icon name="more" size={18} />
+			<span>{t('Ещё')}</span>
+			<span class="caret" class:folded={!moreShown} aria-hidden="true"><Icon name="down" size={13} /></span>
+		</button>
+		{#if moreShown}
+			{#each MORE as item (item.label)}
+				<button class="link sub" class:active={item.match.includes(current.name)} onclick={() => app.go(item.route)}>
+					<Icon name={item.icon} size={17} />
+					<span>{item.label}</span>
+				</button>
+			{/each}
+		{/if}
 	</div>
 
 	<!-- Smart and own playlists scroll together, so a long list never squeezes either. -->
 	<div class="lists">
-	<div class="head"><span>{t('Умные плейлисты')}</span></div>
-	<div class="links">
+	<div class="head">
+		<button class="fold" onclick={smart.toggle} aria-expanded={smart.open} title={smart.open ? t('Свернуть умные плейлисты') : t('Показать умные плейлисты')}>
+			<span>{t('Умные плейлисты')}</span>
+			<span class="caret" class:folded={!smart.open} aria-hidden="true"><Icon name="down" size={13} /></span>
+		</button>
+	</div>
+	<div class="links" hidden={!smart.open}>
 		{#each Object.entries(SMART) as [id, s] (id)}
 			<button class="link pl" class:active={current.name === 'smart' && current.id === id} onclick={() => app.go({ name: 'smart', id: id as SmartKind })} title={s.hint}>
 				<span class="thumb smart"><Icon name={s.icon} size={17} /></span>
@@ -160,6 +198,20 @@
 		font: 700 17px/1 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
 		letter-spacing: -0.01em;
 		pointer-events: none;
+	}
+
+	.links[hidden] {
+		display: none;
+	}
+
+	.link.more .caret {
+		margin-left: auto;
+	}
+
+	.link.sub {
+		height: 34px;
+		padding-left: 22px;
+		font-size: 13.5px;
 	}
 
 	.links {

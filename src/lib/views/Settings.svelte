@@ -654,149 +654,153 @@
 		</div>
 	</section>
 
+	<!-- Set once and rarely touched again: kept together so the list above stays short. -->
 	<section>
-		<h2>{t('Обновления')}</h2>
-		<div class="card">
-			<div class="row">
-				<div class="grow">
-					<div class="strong">SoSamb0 Music {updates.current}</div>
-					{#if updates.available}<div class="hint">{t('Доступна версия {version}.', { version: updates.available.version })}</div>{/if}
+		<h2>{t('Дополнительно')}</h2>
+		<div class="sub">
+			<h3>{t('Обновления')}</h3>
+			<div class="card">
+				<div class="row">
+					<div class="grow">
+						<div class="strong">SoSamb0 Music {updates.current}</div>
+						{#if updates.available}<div class="hint">{t('Доступна версия {version}.', { version: updates.available.version })}</div>{/if}
+					</div>
+					{#if updates.available}
+						<button class="btn primary" onclick={() => (updates.open = true)}><Icon name="download" size={16} />{t('Обновить')}</button>
+					{:else}
+						<button class="btn" onclick={() => updates.check(true)} disabled={updates.checking}>
+							{#if updates.checking}<span class="spinner tiny"></span>{:else}<Icon name="refresh" size={16} />{/if}{t('Проверить')}
+						</button>
+					{/if}
 				</div>
-				{#if updates.available}
-					<button class="btn primary" onclick={() => (updates.open = true)}><Icon name="download" size={16} />{t('Обновить')}</button>
-				{:else}
-					<button class="btn" onclick={() => updates.check(true)} disabled={updates.checking}>
-						{#if updates.checking}<span class="spinner tiny"></span>{:else}<Icon name="refresh" size={16} />{/if}{t('Проверить')}
-					</button>
+				<div class="row">
+					<div class="grow"><div class="strong">{t('Проверять обновления при запуске')}</div></div>
+					<button class="switch" role="switch" aria-checked={data.autoUpdate} aria-label={t('Проверять обновления при запуске')}
+						onclick={() => { data.autoUpdate = !data.autoUpdate; settings.save(); }}></button>
+				</div>
+			</div>
+		</div>
+
+		{#if !isMobile}
+		<div class="sub">
+			<h3>Discord</h3>
+			<div class="card">
+				<div class="row">
+					<div class="grow">
+						<div class="strong">{t('Показывать в Discord, что играет')}</div>
+						<div class="hint">{t('Нужен запущенный Discord на этом компьютере.')}</div>
+					</div>
+					<button class="switch" role="switch" aria-checked={data.discord.enabled} aria-label={t('Статус в Discord')} onclick={() => setDiscord('enabled', !data.discord.enabled)} disabled={data.demo}></button>
+				</div>
+				{#if data.discord.enabled}
+					<div class="row sub">
+						<div class="grow discord-state">
+							{#if settings.discordStatus?.connected}
+								<span class="dot on"></span><span>{t('Подключено к Discord')}</span>
+								{#if settings.discordStatus.cover}<img src={settings.discordStatus.cover} alt="" class="thumb" />{/if}
+								{#if settings.discordStatus.message}<span class="muted"> · {settings.discordStatus.message}</span>{/if}
+							{:else}
+								<span class="dot"></span><span class="muted">{t('{n} · повтор каждые 15 секунд', { n: settings.discordStatus?.message ?? t('Подключение…') })}</span>
+							{/if}
+						</div>
+					</div>
+					<div class="row sub">
+						<div class="grow"><div class="strong">{t('Скрывать на паузе')}</div></div>
+						<button class="switch" role="switch" aria-checked={data.discord.hidePaused} aria-label={t('Скрывать на паузе')} onclick={() => setDiscord('hidePaused', !data.discord.hidePaused)}></button>
+					</div>
+					<details class="more" open={!!data.discord.appId && data.discord.appId !== DEFAULT_DISCORD_APP_ID}>
+						<summary>{t('Тонкая настройка')}</summary>
+						<div class="row">
+							<div class="grow"><div class="strong">{t('Обложка в статусе')}</div></div>
+							<button class="switch" role="switch" aria-checked={data.discord.covers} aria-label={t('Искать обложку')} onclick={() => setDiscord('covers', !data.discord.covers)}></button>
+						</div>
+						<div class="row adv">
+							<div class="grow">
+								<div class="strong">{t('Своё приложение Discord')}</div>
+								<div class="hint">
+									{t('Чтобы в статусе было другое имя: Application ID с')}
+									<button class="link" onclick={openPortal}>{t('портала разработчиков Discord')}</button>.
+								</div>
+							</div>
+							<input
+								class="field appid"
+								value={data.discord.appId === DEFAULT_DISCORD_APP_ID ? '' : data.discord.appId}
+								placeholder={t('По умолчанию')}
+								inputmode="numeric"
+								spellcheck="false"
+								onkeydown={(e) => e.stopPropagation()}
+								onchange={(e) => setDiscord('appId', e.currentTarget.value.replace(/\D/g, ''))}
+								aria-label={t('Свой ID приложения Discord')}
+							/>
+						</div>
+					</details>
 				{/if}
 			</div>
-			<div class="row">
-				<div class="grow"><div class="strong">{t('Проверять обновления при запуске')}</div></div>
-				<button class="switch" role="switch" aria-checked={data.autoUpdate} aria-label={t('Проверять обновления при запуске')}
-					onclick={() => { data.autoUpdate = !data.autoUpdate; settings.save(); }}></button>
-			</div>
 		</div>
-	</section>
 
-	{#if !isMobile}
-	<section>
-		<h2>Discord</h2>
-		<div class="card">
-			<div class="row">
-				<div class="grow">
-					<div class="strong">{t('Показывать в Discord, что играет')}</div>
-					<div class="hint">{t('Нужен запущенный Discord на этом компьютере.')}</div>
-				</div>
-				<button class="switch" role="switch" aria-checked={data.discord.enabled} aria-label={t('Статус в Discord')} onclick={() => setDiscord('enabled', !data.discord.enabled)} disabled={data.demo}></button>
-			</div>
-			{#if data.discord.enabled}
-				<div class="row sub">
-					<div class="grow discord-state">
-						{#if settings.discordStatus?.connected}
-							<span class="dot on"></span><span>{t('Подключено к Discord')}</span>
-							{#if settings.discordStatus.cover}<img src={settings.discordStatus.cover} alt="" class="thumb" />{/if}
-							{#if settings.discordStatus.message}<span class="muted"> · {settings.discordStatus.message}</span>{/if}
-						{:else}
-							<span class="dot"></span><span class="muted">{t('{n} · повтор каждые 15 секунд', { n: settings.discordStatus?.message ?? t('Подключение…') })}</span>
-						{/if}
-					</div>
-				</div>
-				<div class="row sub">
-					<div class="grow"><div class="strong">{t('Скрывать на паузе')}</div></div>
-					<button class="switch" role="switch" aria-checked={data.discord.hidePaused} aria-label={t('Скрывать на паузе')} onclick={() => setDiscord('hidePaused', !data.discord.hidePaused)}></button>
-				</div>
-				<details class="more" open={!!data.discord.appId && data.discord.appId !== DEFAULT_DISCORD_APP_ID}>
-					<summary>{t('Тонкая настройка')}</summary>
-					<div class="row">
-						<div class="grow"><div class="strong">{t('Обложка в статусе')}</div></div>
-						<button class="switch" role="switch" aria-checked={data.discord.covers} aria-label={t('Искать обложку')} onclick={() => setDiscord('covers', !data.discord.covers)}></button>
-					</div>
-					<div class="row adv">
-						<div class="grow">
-							<div class="strong">{t('Своё приложение Discord')}</div>
-							<div class="hint">
-								{t('Чтобы в статусе было другое имя: Application ID с')}
-								<button class="link" onclick={openPortal}>{t('портала разработчиков Discord')}</button>.
+		<div class="sub">
+			<h3>{t('Пульт с телефона')}</h3>
+			<div class="card">
+				<div class="row">
+					<div class="grow">
+						<div class="strong">{t('Управлять этим компьютером с телефона')}</div>
+						<div class="hint">
+							{t('В той же Wi-Fi сети. На телефоне: Библиотека → «Пульт для компьютера».')}
+							{#if data.remote.enabled && address}{t('Адрес:')} <b>{address}</b>.{/if}
+						</div>
+						{#if remote.serverError}<div class="hint warn">{remote.serverError}</div>{/if}
+						{#if data.remote.enabled && firewall && firewall.kind !== 'none' && firewall.blocked !== false}
+							<div class="hint warn">
+								{firewall.blocked
+									? t('Брандмауэр ({fw}) не пускает телефон к этому компьютеру.', { fw: firewall.kind })
+									: t('Если телефон не находит компьютер, брандмауэр ({fw}) может не пускать его.', { fw: firewall.kind })}
+								<button class="link" onclick={openFirewall} disabled={firewallBusy}>{t('Разрешить')}</button>
 							</div>
-						</div>
-						<input
-							class="field appid"
-							value={data.discord.appId === DEFAULT_DISCORD_APP_ID ? '' : data.discord.appId}
-							placeholder={t('По умолчанию')}
-							inputmode="numeric"
-							spellcheck="false"
-							onkeydown={(e) => e.stopPropagation()}
-							onchange={(e) => setDiscord('appId', e.currentTarget.value.replace(/\D/g, ''))}
-							aria-label={t('Свой ID приложения Discord')}
-						/>
+						{/if}
+						{#if firewallMsg}<div class="hint">{firewallMsg}</div>{/if}
 					</div>
-				</details>
-			{/if}
-		</div>
-	</section>
-
-	<section>
-		<h2>{t('Пульт с телефона')}</h2>
-		<div class="card">
-			<div class="row">
-				<div class="grow">
-					<div class="strong">{t('Управлять этим компьютером с телефона')}</div>
-					<div class="hint">
-						{t('В той же Wi-Fi сети. На телефоне: Библиотека → «Пульт для компьютера».')}
-						{#if data.remote.enabled && address}{t('Адрес:')} <b>{address}</b>.{/if}
+					<button class="switch" role="switch" aria-checked={data.remote.enabled} aria-label={t('Пульт с телефона')}
+						onclick={() => { data.remote.enabled = !data.remote.enabled; settings.save(); remote.configure(); }}></button>
+				</div>
+				{#each data.remote.devices as d (d.token)}
+					<div class="row sub">
+						<div class="grow"><div class="strong">{d.name}</div><div class="hint">{t('Подключён {n}', { n: new Date(d.at).toLocaleDateString(i18n.locale) })}</div></div>
+						<button class="btn" onclick={() => remote.forget(d.token)}>{t('Отключить')}</button>
 					</div>
-					{#if remote.serverError}<div class="hint warn">{remote.serverError}</div>{/if}
-					{#if data.remote.enabled && firewall && firewall.kind !== 'none' && firewall.blocked !== false}
-						<div class="hint warn">
-							{firewall.blocked
-								? t('Брандмауэр ({fw}) не пускает телефон к этому компьютеру.', { fw: firewall.kind })
-								: t('Если телефон не находит компьютер, брандмауэр ({fw}) может не пускать его.', { fw: firewall.kind })}
-							<button class="link" onclick={openFirewall} disabled={firewallBusy}>{t('Разрешить')}</button>
-						</div>
-					{/if}
-					{#if firewallMsg}<div class="hint">{firewallMsg}</div>{/if}
-				</div>
-				<button class="switch" role="switch" aria-checked={data.remote.enabled} aria-label={t('Пульт с телефона')}
-					onclick={() => { data.remote.enabled = !data.remote.enabled; settings.save(); remote.configure(); }}></button>
+				{/each}
 			</div>
-			{#each data.remote.devices as d (d.token)}
-				<div class="row sub">
-					<div class="grow"><div class="strong">{d.name}</div><div class="hint">{t('Подключён {n}', { n: new Date(d.at).toLocaleDateString(i18n.locale) })}</div></div>
-					<button class="btn" onclick={() => remote.forget(d.token)}>{t('Отключить')}</button>
-				</div>
-			{/each}
 		</div>
-	</section>
 
-	<section>
-		<h2>{t('Система')}</h2>
-		<div class="card">
-			<div class="row">
-				<div class="grow">
-					<div class="strong">{t('Сворачивать в трей при закрытии')}</div>
-					<div class="hint">{t('Музыка продолжит играть.')}</div>
+		<div class="sub">
+			<h3>{t('Система')}</h3>
+			<div class="card">
+				<div class="row">
+					<div class="grow">
+						<div class="strong">{t('Сворачивать в трей при закрытии')}</div>
+						<div class="hint">{t('Музыка продолжит играть.')}</div>
+					</div>
+					<button class="switch" role="switch" aria-checked={data.closeToTray} aria-label={t('Сворачивать в трей')} onclick={() => toggle('closeToTray')}></button>
 				</div>
-				<button class="switch" role="switch" aria-checked={data.closeToTray} aria-label={t('Сворачивать в трей')} onclick={() => toggle('closeToTray')}></button>
-			</div>
-			<div class="row">
-				<div class="grow">
-					<div class="strong">{t('Горячие клавиши во всей системе')}</div>
-					<div class="hint">{t('Ctrl+Alt+Пробел — пауза, Ctrl+Alt+стрелки — треки и громкость, даже когда окно свёрнуто.')}</div>
+				<div class="row">
+					<div class="grow">
+						<div class="strong">{t('Горячие клавиши во всей системе')}</div>
+						<div class="hint">{t('Ctrl+Alt+Пробел — пауза, Ctrl+Alt+стрелки — треки и громкость, даже когда окно свёрнуто.')}</div>
+					</div>
+					<button class="switch" role="switch" aria-checked={data.hotkeys} aria-label={t('Глобальные горячие клавиши')} onclick={toggleHotkeys}></button>
 				</div>
-				<button class="switch" role="switch" aria-checked={data.hotkeys} aria-label={t('Глобальные горячие клавиши')} onclick={toggleHotkeys}></button>
 			</div>
 		</div>
-	</section>
 
-	<section>
-		<h2>{t('Клавиши')}</h2>
-		<div class="card keys">
-			{#each SHORTCUTS as [keys, what] (keys)}
-				<div class="key"><kbd>{keys}</kbd><span class="muted">{what}</span></div>
-			{/each}
+		<div class="sub">
+			<h3>{t('Клавиши')}</h3>
+			<div class="card keys">
+				{#each SHORTCUTS as [keys, what] (keys)}
+					<div class="key"><kbd>{keys}</kbd><span class="muted">{what}</span></div>
+				{/each}
+			</div>
 		</div>
+		{/if}
 	</section>
-	{/if}
 	</div>
 </div>
 
@@ -933,6 +937,17 @@
 
 	section {
 		margin-top: 28px;
+	}
+
+	.sub + .sub {
+		margin-top: 18px;
+	}
+
+	.sub h3 {
+		margin: 0 0 8px 2px;
+		font-size: 13.5px;
+		font-weight: 600;
+		color: var(--muted);
 	}
 
 	section h2 {
