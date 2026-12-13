@@ -910,7 +910,7 @@
 	"Не удалось сохранить токен": "Couldn't save the token",
 	"По названию": "By name",
 	"По описанию · AudioMuse": "By description · AudioMuse",
-	"Опишите, что хочется послушать: «спокойное пианино на вечер», «энергичный рок для дороги».": "Describe what you'd like to hear: “calm piano for the evening”, “energetic rock for the road”.",
+	"Опишите звучание, лучше по-английски — так AudioMuse понимает точнее: «classical relaxed piano», «sad hard rock male vocal».": "Describe the sound, best in English — AudioMuse understands it better: “classical relaxed piano”, “sad hard rock male vocal”.",
 	"Не получилось спросить AudioMuse.": "Couldn't ask AudioMuse.",
 	"AudioMuse ничего не нашёл по этому описанию.": "AudioMuse found nothing for this description.",
 	"Играть всё": "Play all",

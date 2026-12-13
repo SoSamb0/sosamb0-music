@@ -52,7 +52,7 @@
 	{/if}
 	{#if describing}
 		{#if !q.trim()}
-			<p class="muted">{t('Опишите, что хочется послушать: «спокойное пианино на вечер», «энергичный рок для дороги».')}</p>
+			<p class="muted">{t('Опишите звучание, лучше по-английски — так AudioMuse понимает точнее: «classical relaxed piano», «sad hard rock male vocal».')}</p>
 		{:else if described.loading && !described.value}
 			<div class="empty"><span class="spinner"></span></div>
 		{:else if described.failed}
