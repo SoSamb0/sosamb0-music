@@ -93,8 +93,8 @@
 		<button class="icon-btn" class:on={app.panel === 'lyrics'} onclick={() => (app.panel = app.panel === 'lyrics' ? null : 'lyrics')} aria-label={t('Текст песни')} title={t('Текст песни')}>
 			<Icon name="lyrics" />
 		</button>
-		<button class="icon-btn" class:on={app.panel === 'similar'} onclick={() => ((app.similarSeed = null), (app.panel = app.panel === 'similar' ? null : 'similar'))} aria-label={t('Похоже по звучанию')} title={t('Похоже по звучанию')}>
-			<Icon name="wave" />
+		<button class="icon-btn" onclick={() => song && player.radio(song)} disabled={!song || !!song.radioUrl} aria-label={t('Радио по треку')} title={t('Радио по треку: похожие по звучанию треки дальше в очереди')}>
+			<Icon name="radio" />
 		</button>
 		<button class="icon-btn" class:on={app.panel === 'queue'} onclick={() => (app.panel = app.panel === 'queue' ? null : 'queue')} aria-label={t('Очередь')} title={t('Очередь')}>
 			<Icon name="queue" />

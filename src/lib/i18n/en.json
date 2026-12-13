@@ -930,5 +930,6 @@
 	"По звучанию": "By sound",
 	"AudioMuse ничего не подобрал": "AudioMuse picked nothing",
 	"AudioMuse не ответил": "AudioMuse didn't answer",
-	"«{query}» · AudioMuse": "“{query}” · AudioMuse"
+	"«{query}» · AudioMuse": "“{query}” · AudioMuse",
+	"Радио по треку: похожие по звучанию треки дальше в очереди": "Track radio: tracks that sound like it, next in the queue"
 }

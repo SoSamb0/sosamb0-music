@@ -146,7 +146,7 @@
 		</button>
 		<button class="icon-btn" class:on={!!player.castTarget} onclick={castMenu} aria-label={t('Где играть')}><Icon name="cast" size={22} /></button>
 		<button class="icon-btn" class:on={sleeping} onclick={openSleepMenu} aria-label={t('Таймер сна')}><Icon name="moon" size={22} /></button>
-		<button class="icon-btn" class:on={view === 'similar'} onclick={() => show('similar')} aria-label={t('Похоже по звучанию')}><Icon name="wave" size={22} /></button>
+		<button class="icon-btn" onclick={() => song && player.radio(song)} disabled={!song || !!song.radioUrl} aria-label={t('Радио по треку')}><Icon name="radio" size={22} /></button>
 		<button class="icon-btn" class:on={view === 'queue'} onclick={() => show('queue')} aria-label={t('Очередь')}><Icon name="queue" size={22} /></button>
 	</div>
 </div>
