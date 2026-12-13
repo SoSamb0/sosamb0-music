@@ -314,32 +314,8 @@ fn platform_script() -> String {
     format!("window.__LUMEN_PLATFORM__ = {{ os: '{os}', update: '{}' }};{mobile}", updater::update_kind())
 }
 
-/// Known trouble of WebKitGTK (the Linux web view) with NVIDIA's own driver: its DMA-BUF
-/// renderer stutters, draws nothing or falls back to the CPU, and on Wayland the driver's explicit
-/// sync freezes frames. Both have switches that must be set before the web view starts; a value
-/// the user set themselves wins.
-#[cfg(target_os = "linux")]
-fn linux_webview_workarounds() {
-    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
-    if !nvidia {
-        return;
-    }
-    let set = |key: &str| {
-        if std::env::var_os(key).is_none() {
-            // SAFETY: called first thing in `run`, before any other thread exists.
-            unsafe { std::env::set_var(key, "1") };
-        }
-    };
-    set("WEBKIT_DISABLE_DMABUF_RENDERER");
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        set("__NV_DISABLE_EXPLICIT_SYNC");
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[cfg(target_os = "linux")]
-    linux_webview_workarounds();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder
