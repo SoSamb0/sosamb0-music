@@ -925,5 +925,10 @@
 	"Настроения": "Moods",
 	"Собрать микс": "Make a mix",
 	"Настроение": "Mood",
-	"Выберите настроение и, если хотите, жанр — микс соберётся заново при каждом запуске.": "Pick a mood and, if you like, a genre — the mix is made afresh every time."
+	"Выберите настроение и, если хотите, жанр — микс соберётся заново при каждом запуске.": "Pick a mood and, if you like, a genre — the mix is made afresh every time.",
+	"Похоже на «{title}»": "Like “{title}”",
+	"По звучанию": "By sound",
+	"AudioMuse ничего не подобрал": "AudioMuse picked nothing",
+	"AudioMuse не ответил": "AudioMuse didn't answer",
+	"«{query}» · AudioMuse": "“{query}” · AudioMuse"
 }

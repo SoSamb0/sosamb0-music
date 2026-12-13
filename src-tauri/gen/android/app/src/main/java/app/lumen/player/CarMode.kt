@@ -109,8 +109,22 @@ object CarMode {
         else call(s, "getRandomSongs", "size" to "100").optJSONObject("randomSongs").list("song")
       "q" -> call(s, "search3", "query" to id, "songCount" to "50", "albumCount" to "0", "artistCount" to "0")
         .optJSONObject("searchResult3").list("song")
+      "am" -> similarBySound(s)
       else -> emptyList()
     }
+  }
+
+  /**
+   * Tracks that sound like the one playing, from AudioMuse through Navidrome (the OpenSubsonic
+   * sonicSimilarity extension: only AudioMuse's plugin answers it, never tags). Each is marked
+   * `via`, so the interface keeps the "picked by AudioMuse" label after the handoff.
+   */
+  private fun similarBySound(s: Server): List<JSONObject> {
+    val seed = CarPlayer.current() ?: return emptyList()
+    return call(s, "getSonicSimilarTracks", "id" to seed.optString("id"), "count" to "50").list("sonicMatch")
+      .mapNotNull { it.optJSONObject("entry") }
+      .filter { it.optString("id") != seed.optString("id") }
+      .onEach { it.put("via", "audiomuse") }
   }
 
   private fun albums(s: Server, type: String, size: Int): List<JSONObject> = try {
@@ -165,7 +179,11 @@ object CarMode {
         item("albums", tr("Альбомы", "Albums"), browsable = true),
         item("artists", tr("Артисты", "Artists"), browsable = true),
       )
-      "home" -> return listOf(
+      "home" -> return listOfNotNull(
+        CarPlayer.current()?.let {
+          item("am:similar", tr("Похоже на «${it.optString("title")}»", "Like “${it.optString("title")}”"), tr("По звучанию", "By sound"),
+            cover(s, it.optString("coverArt")), playable = true, group = "AudioMuse")
+        },
         item("mix:random", tr("Случайный микс", "Random mix"), tr("100 треков из библиотеки", "100 tracks from the library"), playable = true, group = mixes),
         item("mix:fav", tr("Избранное", "Favourites"), playable = true, group = mixes),
       ) + albums(s, "recent", 12).map { albumItem(s, it, recentTitle) }
@@ -299,6 +317,9 @@ object CarPlayer {
   private var ticks = 0
   /** Bumped on every track change, so late callbacks from an old player are ignored. */
   private var generation = 0
+
+  /** The track the car mode is on, null when it has no queue. */
+  fun current(): JSONObject? = if (active) queue.getOrNull(index) else null
 
   /** The car mode has a queue: buttons and the media session belong to it. */
   @Volatile var active = false

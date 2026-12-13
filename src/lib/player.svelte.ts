@@ -569,14 +569,22 @@ class Player {
 	 * Take over a queue the car played while the interface was closed (Android Auto's car mode),
 	 * at the same track and second, playing or paused as it was.
 	 */
-	adopt(songs: Song[], index: number, position: number, playing: boolean) {
+	adopt(songs: (Song & { via?: Via })[], index: number, position: number, playing: boolean) {
 		// Before the engine is set up (init), wait for it: init brings the saved queue back first.
 		if (!this.started) {
 			this.pendingAdopt = [songs, index, position, playing];
 			return;
 		}
+		// Tracks the car mode had AudioMuse pick come with `via`: keep that label in the queue.
+		const via = songs.map((s) => s.via);
+		for (const s of songs) delete s.via;
 		tidyArtists(songs);
 		this.load(songs, index, position, playing);
+		via.forEach((v, i) => {
+			const q = this.queue[i];
+			if (v && q) (q.auto = true), (q.via = v);
+		});
+		if (via.some(Boolean)) this.persist();
 	}
 
 	/** Replace the queue and start playing at `start`. */

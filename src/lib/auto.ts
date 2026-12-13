@@ -6,9 +6,11 @@
 //
 // Ids: root tabs "home", "playlists", "albums", "artists"; containers "pl:<id>", "al:<id>",
 // "ar:<id>", "mix:random", "mix:fav", "smart:<kind>", "dl", "q:<words>"; a track inside a
-// container is "<container>|<song id>", and "<container>|*" plays it shuffled.
+// container is "<container>|<song id>", and "<container>|*" plays it shuffled. AudioMuse's mixes
+// ("am:similar", "am:foryou", "am:mood:<tag>") are picked anew each time they are played.
 
 import { app } from './app.svelte';
+import { audiomuse } from './audiomuse.svelte';
 import { isAudioMusePlaylist } from './audiomuse/pick';
 import { library, SMART, smartList, type SmartKind } from './library.svelte';
 import { offline } from './offline.svelte';
@@ -88,6 +90,38 @@ async function songsOf(container: string): Promise<Song[]> {
 	return [];
 }
 
+/** The car's "AudioMuse" group: only what AudioMuse itself can answer, nothing picked by tags. */
+async function audiomuseItems(): Promise<Item[]> {
+	await audiomuse.detect().catch(() => {});
+	const group = 'AudioMuse';
+	const items: Item[] = [];
+	const seed = player.current;
+	if (seed && !seed.radioUrl && (audiomuse.navidrome === 'on' || audiomuse.direct === 'on'))
+		items.push({ id: 'am:similar', title: t('Похоже на «{title}»', { title: seed.title }), subtitle: t('По звучанию'), art: art(seed.coverArt), playable: true, group });
+	if (audiomuse.direct !== 'on') return items;
+	items.push({ id: 'am:foryou', title: t('Для вас'), subtitle: t('Микс по вашим прослушиваниям'), playable: true, group });
+	const tags = await audiomuse.tags().catch(() => null);
+	for (const m of tags?.moods.slice(0, 8) ?? []) items.push({ id: `am:mood:${m.id}`, title: m.label, subtitle: t('Настроение'), playable: true, group });
+	return items;
+}
+
+/** Play one of AudioMuse's mixes; the phone says where the tracks came from. */
+async function playAudioMuse(id: string) {
+	const recent = player.recentIds();
+	try {
+		if (id === 'am:similar') {
+			if (player.current) await player.radio(player.current);
+			return;
+		}
+		const mood = id.startsWith('am:mood:') ? id.slice(8) : null;
+		const songs = mood ? await audiomuse.moodMix([mood], 50, recent) : await audiomuse.forYou(50, recent);
+		if (!songs.length) return app.toast(t('AudioMuse ничего не подобрал'), 'error');
+		player.playPicked(songs, 'audiomuse');
+	} catch (e) {
+		app.toast(`${t('AudioMuse не ответил')}: ${(e as Error).message}`, 'error');
+	}
+}
+
 async function children(parent: string): Promise<Item[]> {
 	const api = app.api;
 	if (!api) return [{ id: 'none', title: t('Войдите в SoSamb0 Music на телефоне') }];
@@ -106,8 +140,8 @@ async function children(parent: string): Promise<Item[]> {
 				...Object.entries(SMART).map(([kind, s]) => ({ id: `smart:${kind}`, title: s.title, subtitle: s.hint, playable: true, group: t('Миксы') }))
 			];
 			if (offline.allSongs().length) mixes.push({ id: 'dl', title: t('Скачанное'), subtitle: t('Играет без интернета'), playable: true, group: t('Миксы') });
-			const recent = await api.albumList('recent', 12).catch(() => []);
-			return [...mixes, ...recent.map((a) => albumItem(a, t('Недавно слушали')))];
+			const [picked, recent] = await Promise.all([audiomuseItems(), api.albumList('recent', 12).catch(() => [])]);
+			return [...picked, ...mixes, ...recent.map((a) => albumItem(a, t('Недавно слушали')))];
 		}
 		case 'playlists':
 			return (await api.playlists()).filter((p) => !isAudioMusePlaylist(p.name)).map((p) => ({
@@ -159,6 +193,7 @@ async function browse(request: number, parent: string) {
 }
 
 async function play(id: string) {
+	if (id.startsWith('am:')) return playAudioMuse(id);
 	const [container, pick = ''] = id.split('|');
 	const songs = (await songsOf(container).catch(() => [])).filter((s) => !s.radioUrl);
 	if (!songs.length) return app.toast(t('Здесь нечего играть'), 'error');
@@ -184,12 +219,20 @@ async function search(words: string) {
 	if (album) return play(`al:${album.id}`);
 	if (found.songs.length) return player.play(found.songs);
 	if (found.albums.length) return play(`al:${found.albums[0].id}`);
+	// Nothing by that name: words like "calm piano" describe the sound, so ask AudioMuse.
+	if (audiomuse.direct === 'on') {
+		const pick = await audiomuse.textSearch(q, 50).catch(() => null);
+		if (pick?.songs.length) {
+			player.playPicked(pick.songs, pick.via);
+			app.toast(t('«{query}» · AudioMuse', { query: q }));
+		} else app.toast(pick ? t('AudioMuse ничего не нашёл по этому описанию.') : t('AudioMuse не ответил'), 'error');
+	}
 }
 
 /** The car played on its own while the app was closed (CarMode.kt): carry on from there. */
 function handoff(json: string) {
 	try {
-		const { songs, index, position, playing } = JSON.parse(json) as { songs: Song[]; index: number; position: number; playing: boolean };
+		const { songs, index, position, playing } = JSON.parse(json) as { songs: (Song & { via?: 'audiomuse' })[]; index: number; position: number; playing: boolean };
 		if (Array.isArray(songs) && songs.length) player.adopt(songs, index, position, playing);
 	} catch {
 		// Malformed: keep the queue the interface restored.
