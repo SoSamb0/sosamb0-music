@@ -2,6 +2,7 @@ mod audio;
 mod cast;
 mod i18n;
 mod discord;
+mod firewall;
 mod offline;
 mod photos;
 mod remote;
@@ -221,6 +222,18 @@ async fn remote_discover() -> Result<Vec<remote::Found>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Is a Linux firewall keeping phones out of the remote's ports?
+#[tauri::command(async)]
+fn remote_firewall() -> firewall::Firewall {
+    firewall::check()
+}
+
+/// Let phones in: open the remote's ports, after the system's administrator prompt.
+#[tauri::command(async)]
+fn remote_open_firewall() -> Result<(), String> {
+    firewall::open()
+}
+
 /// This computer's address on the local network, to type into a phone when discovery fails.
 #[tauri::command]
 fn remote_address() -> Option<String> {
@@ -301,8 +314,32 @@ fn platform_script() -> String {
     format!("window.__LUMEN_PLATFORM__ = {{ os: '{os}', update: '{}' }};{mobile}", updater::update_kind())
 }
 
+/// Known trouble of WebKitGTK (the Linux web view) with NVIDIA's own driver: its DMA-BUF
+/// renderer stutters, draws nothing or falls back to the CPU, and on Wayland the driver's explicit
+/// sync freezes frames. Both have switches that must be set before the web view starts; a value
+/// the user set themselves wins.
+#[cfg(target_os = "linux")]
+fn linux_webview_workarounds() {
+    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
+    if !nvidia {
+        return;
+    }
+    let set = |key: &str| {
+        if std::env::var_os(key).is_none() {
+            // SAFETY: called first thing in `run`, before any other thread exists.
+            unsafe { std::env::set_var(key, "1") };
+        }
+    };
+    set("WEBKIT_DISABLE_DMABUF_RENDERER");
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        set("__NV_DISABLE_EXPLICIT_SYNC");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    linux_webview_workarounds();
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
     let builder = builder
@@ -400,6 +437,8 @@ pub fn run() {
             remote_state,
             remote_discover,
             remote_address,
+            remote_firewall,
+            remote_open_firewall,
             save_picture,
             cast_discover,
             cast_play,

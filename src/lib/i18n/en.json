@@ -871,5 +871,9 @@
 	"Скачиваем и проверяем AppImage… Потом плеер закроется и откроется уже новой версией.": "Downloading and checking the AppImage… Then the player closes and opens again as the new version.",
 	"Эта копия плеера не может обновиться сама: она установлена из пакета .deb или лежит в папке без права записи. Скачайте новую версию со страницы релиза.": "This copy of the player can't update itself: it was installed from the .deb package or sits in a folder it can't write to. Download the new version from the release page.",
 	"Плеер скачает AppImage ({n}), проверит его контрольную сумму, поставит на место старого файла и откроется снова. Настройки, вход и кэш сохранятся.": "The player will download the AppImage ({n}), check its checksum, put it in place of the old file and open again. Settings, sign-in and cache are kept.",
-	"Открыть страницу релиза": "Open the release page"
+	"Открыть страницу релиза": "Open the release page",
+	"Порты открыты.": "Ports opened.",
+	"Брандмауэр ({fw}) не пускает телефон к этому компьютеру.": "The firewall ({fw}) keeps phones away from this computer.",
+	"Если телефон не находит компьютер, брандмауэр ({fw}) может не пускать его.": "If the phone can't find this computer, the firewall ({fw}) may be keeping it out.",
+	"Разрешить": "Allow"
 }

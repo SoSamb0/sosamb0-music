@@ -2,9 +2,30 @@
 	import { i18n, LANGS, t, type Lang } from '$lib/i18n.svelte';
 	import { remote } from '$lib/remote.svelte';
 	let address = $state('');
+	// Linux: a firewall that is on drops the phone's packets without a word.
+	let firewall = $state<{ kind: string; blocked: boolean | null } | null>(null);
+	let firewallBusy = $state(false);
+	let firewallMsg = $state('');
 	$effect(() => {
 		if (data.remote.enabled && inTauri) invoke<string | null>('remote_address').then((a) => (address = a ?? ''));
+		if (data.remote.enabled && inTauri && os === 'linux') checkFirewall();
 	});
+	async function checkFirewall() {
+		firewall = await invoke<{ kind: string; blocked: boolean | null }>('remote_firewall').catch(() => null);
+	}
+	async function openFirewall() {
+		firewallBusy = true;
+		firewallMsg = '';
+		try {
+			await invoke('remote_open_firewall');
+			firewallMsg = t('Порты открыты.');
+			await checkFirewall();
+		} catch (e) {
+			firewallMsg = String(e);
+		} finally {
+			firewallBusy = false;
+		}
+	}
 	import { LANGUAGES } from '$lib/translate';
 	import { updates } from '$lib/updates.svelte';
 	import { app } from '$lib/app.svelte';
@@ -12,7 +33,7 @@
 	import { applyHotkeys } from '$lib/native';
 	import { player } from '$lib/player.svelte';
 	import { ACCENTS, DEFAULT_DISCORD_APP_ID, settings, type Look } from '$lib/settings.svelte';
-	import { isMobile } from '$lib/platform';
+	import { isMobile, os } from '$lib/platform';
 	import { inTauri, invoke } from '$lib/tauri';
 
 	const data = $derived(settings.data);
@@ -649,6 +670,15 @@
 						{#if data.remote.enabled && address}{t('Адрес:')} <b>{address}</b>.{/if}
 					</div>
 					{#if remote.serverError}<div class="hint warn">{remote.serverError}</div>{/if}
+					{#if data.remote.enabled && firewall && firewall.kind !== 'none' && firewall.blocked !== false}
+						<div class="hint warn">
+							{firewall.blocked
+								? t('Брандмауэр ({fw}) не пускает телефон к этому компьютеру.', { fw: firewall.kind })
+								: t('Если телефон не находит компьютер, брандмауэр ({fw}) может не пускать его.', { fw: firewall.kind })}
+							<button class="link" onclick={openFirewall} disabled={firewallBusy}>{t('Разрешить')}</button>
+						</div>
+					{/if}
+					{#if firewallMsg}<div class="hint">{firewallMsg}</div>{/if}
 				</div>
 				<button class="switch" role="switch" aria-checked={data.remote.enabled} aria-label={t('Пульт с телефона')}
 					onclick={() => { data.remote.enabled = !data.remote.enabled; settings.save(); remote.configure(); }}></button>

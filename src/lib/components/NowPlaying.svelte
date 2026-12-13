@@ -184,6 +184,22 @@
 		}
 	}
 
+	/* Linux (WebKitGTK) blurs on the CPU or redraws the blur every frame: blur a small copy and
+	   let the compositor scale it up. Blurring a tenth of the size and scaling by ten looks the
+	   same and costs about a hundredth. */
+	:global(html.linux) .layer {
+		width: 14%;
+		height: 14%;
+		scale: 10;
+		filter: blur(calc(var(--np-blur, 70px) / 10)) saturate(1.6) brightness(0.8);
+		will-change: transform;
+	}
+
+	:global(html.linux) .bg-dim {
+		background: rgb(10 10 13 / calc(1 - var(--np-strength, 0.7) * 0.35));
+		backdrop-filter: none;
+	}
+
 	/* "Живой фон": two copies drifting slowly. Only transforms move, so the GPU does the work. */
 	.bg-motion .layer {
 		will-change: transform;

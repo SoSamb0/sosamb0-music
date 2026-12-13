@@ -21,3 +21,7 @@ export const isMobile =
 
 export const os: Os = platform?.os ?? (isMobile ? 'android' : 'windows');
 export const updateKind: UpdateKind = platform?.update ?? (isMobile ? 'apk' : 'installer');
+
+// Styles that are too heavy for the Linux web view (WebKitGTK) have a lighter variant under
+// `html.linux`.
+if (typeof document !== 'undefined' && os === 'linux') document.documentElement.classList.add('linux');
