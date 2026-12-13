@@ -907,5 +907,11 @@
 	"Токен сохранён": "Token saved",
 	"API-токен": "API token",
 	"API-токен AudioMuse": "AudioMuse API token",
-	"Не удалось сохранить токен": "Couldn't save the token"
+	"Не удалось сохранить токен": "Couldn't save the token",
+	"По названию": "By name",
+	"По описанию · AudioMuse": "By description · AudioMuse",
+	"Опишите, что хочется послушать: «спокойное пианино на вечер», «энергичный рок для дороги».": "Describe what you'd like to hear: “calm piano for the evening”, “energetic rock for the road”.",
+	"Не получилось спросить AudioMuse.": "Couldn't ask AudioMuse.",
+	"AudioMuse ничего не нашёл по этому описанию.": "AudioMuse found nothing for this description.",
+	"Играть всё": "Play all"
 }
