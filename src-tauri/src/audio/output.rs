@@ -8,7 +8,7 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use rtrb::Consumer;
 use wasapi::{
     calculate_period_100ns, AudioClient, AudioRenderClient, Device, DeviceEnumerator, Direction,
-    Handle, SampleType, StreamMode, WasapiError, WaveFormat,
+    DeviceState, Handle, SampleType, StreamMode, WasapiError, WaveFormat,
 };
 
 use super::backend::{OutCmd, OutShared, CHANNELS};
@@ -264,22 +264,24 @@ fn err(e: WasapiError) -> String {
     e.to_string()
 }
 
-fn find_device(enumerator: &DeviceEnumerator, id: Option<&str>) -> Result<Device, String> {
-    if let Some(id) = id {
-        if let Ok(d) = enumerator.get_device(id) {
-            return Ok(d);
-        }
-        // The chosen device is gone (unplugged): fall back to the system default.
+/// The chosen device, or the system's default output when it is not connected (true).
+fn find_device(enumerator: &DeviceEnumerator, id: Option<&str>) -> Result<(Device, bool), String> {
+    let default = || enumerator.get_default_device(Direction::Render).map_err(err);
+    let Some(id) = id else { return Ok((default()?, false)) };
+    // Windows hands out a device by id in any state; one that is unplugged, switched off or
+    // disabled then fails with AUDCLNT_E_DEVICE_INVALIDATED (0x88890004) on every track.
+    match enumerator.get_device(id) {
+        Ok(d) if matches!(d.get_state(), Ok(DeviceState::Active)) => Ok((d, false)),
+        _ => Ok((default()?, true)),
     }
-    enumerator.get_default_device(Direction::Render).map_err(err)
 }
 
 fn open(id: Option<&str>, exclusive: bool, rate: u32) -> Result<(Stream, DeviceFormat), String> {
     let enumerator = DeviceEnumerator::new().map_err(err)?;
-    let device = find_device(&enumerator, id)?;
+    let (device, fell_back) = find_device(&enumerator, id)?;
     let name = device.get_friendlyname().unwrap_or_else(|_| "Audio device".into());
 
-    let mut note = None;
+    let mut note = fell_back.then(|| "the chosen device is not connected, playing on the system's default".to_string());
     if exclusive {
         match open_exclusive(&device, rate) {
             Ok((client, wave, fmt, actual_rate)) => {
@@ -291,7 +293,8 @@ fn open(id: Option<&str>, exclusive: bool, rate: u32) -> Result<(Stream, DeviceF
                     float: false,
                     exclusive: true,
                     note: (actual_rate != rate)
-                        .then(|| format!("device does not support {rate} Hz, using {actual_rate} Hz")),
+                        .then(|| format!("device does not support {rate} Hz, using {actual_rate} Hz"))
+                        .or(note),
                 };
                 return finish(client, wave, fmt, true, format);
             }
@@ -441,5 +444,19 @@ mod tests {
             assert_eq!(sorted.len(), rates.len());
         }
         assert_eq!(fallback_rates(44_100)[1], 88_200);
+    }
+
+    /// Needs real hardware: LUMEN_ABSENT_DEVICE = the id of an output device that is not
+    /// connected right now (`cargo test --lib -- --ignored chosen_device_not_connected`).
+    #[test]
+    #[ignore]
+    fn chosen_device_not_connected_falls_back_to_a_connected_one() {
+        let Ok(absent) = std::env::var("LUMEN_ABSENT_DEVICE") else { return };
+        let _ = wasapi::initialize_mta();
+        let enumerator = DeviceEnumerator::new().unwrap();
+        let (device, fell_back) = find_device(&enumerator, Some(&absent)).unwrap();
+        assert!(fell_back);
+        assert!(!device.get_id().unwrap().eq_ignore_ascii_case(&absent));
+        assert!(matches!(device.get_state(), Ok(DeviceState::Active)));
     }
 }
