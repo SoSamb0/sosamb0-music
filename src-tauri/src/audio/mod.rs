@@ -27,6 +27,8 @@ pub mod output;
 pub mod output_android;
 #[cfg(target_os = "linux")]
 pub mod output_linux;
+#[cfg(target_os = "linux")]
+mod reserve;
 pub mod live;
 pub mod loudness;
 pub mod prefetch;

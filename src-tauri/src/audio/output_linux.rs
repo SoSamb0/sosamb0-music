@@ -6,8 +6,9 @@
 //!   never bit-perfect (`exclusive: false`).
 //! - Exclusive mode opens a DAC directly (`hw:CARD=…,DEV=…`), at the track's own rate and in the
 //!   deepest integer format it takes. `hw` devices never convert: if the rate or format is refused,
-//!   nothing is opened and shared mode is used with a note saying why. On most desktops the sound
-//!   server holds the DAC, so the open fails with "busy"; that gets its own explanation.
+//!   nothing is opened and shared mode is used with a note saying why. On a desktop the sound
+//!   server (PipeWire, PulseAudio) holds the DAC; it is asked to let go through the D-Bus device
+//!   reservation protocol (`reserve.rs`, as JACK does) and takes the DAC back when we close it.
 //!
 //! The thread mirrors `output_android.rs`: blocking writes from the ring, the same fades for pause
 //! and flush, and the same `OutShared` reporting.
@@ -22,6 +23,7 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use rtrb::Consumer;
 
 use super::backend::{OutCmd, OutShared, CHANNELS};
+use super::reserve::{self, Reservation, ReserveError};
 use super::convert::{convert, GainRamp, Rng, SampleFmt};
 use super::{DeviceFormat, DeviceInfo};
 
@@ -68,7 +70,7 @@ impl DirectError {
     fn reason(&self) -> String {
         use crate::i18n::tr;
         match self {
-            DirectError::Busy => tr("ЦАП занят звуковым сервером системы", "the system sound server is using the DAC").into(),
+            DirectError::Busy => tr("ЦАП занят другой программой", "another program is using the DAC").into(),
             DirectError::NoDevice => tr("устройство не найдено", "the device wasn't found").into(),
             DirectError::NotChosen => tr("выберите ЦАП в списке устройств", "choose the DAC in the device list").into(),
             DirectError::Refused(why) => why.clone(),
@@ -115,6 +117,9 @@ fn open(exclusive: bool, device_id: Option<&str>, rate: u32) -> Result<(Stream, 
 
 struct Stream {
     pcm: PCM,
+    /// The sound server's permission to use the DAC; dropped after `pcm`, so the card is closed
+    /// before the server takes it back.
+    _reservation: Option<Reservation>,
     rate: u32,
     /// Frames handed to `writei` per call: one period.
     chunk: usize,
@@ -154,12 +159,38 @@ fn set_buffer(pcm: &PCM, hw: &HwParams) -> Result<usize, alsa::Error> {
     Ok(period.max(64) as usize)
 }
 
+/// `hw:CARD=Chu2,DEV=0` → the card's index, as the reservation protocol names it.
+fn card_index(device_id: &str) -> Option<i32> {
+    let first = device_id.strip_prefix("hw:")?.split(',').next()?;
+    let card = std::ffi::CString::new(first.strip_prefix("CARD=").unwrap_or(first)).ok()?;
+    alsa::Card::from_str(&card).ok().map(|c| c.get_index())
+}
+
+/// Open `device_id`, giving a sound server that just let go of it a moment to close it.
+fn open_pcm(device_id: &str, reserved: bool) -> Result<PCM, DirectError> {
+    let deadline = Instant::now() + Duration::from_millis(if reserved { 2000 } else { 0 });
+    loop {
+        // Non-blocking: a blocking open of a busy `hw` device waits until the owner lets go,
+        // instead of saying "busy". Writes wait with `snd_pcm_wait` first, so they stay
+        // effectively blocking.
+        match PCM::new(device_id, Direction::Playback, true) {
+            Ok(pcm) => return Ok(pcm),
+            Err(e) if e.errno() == libc::EBUSY && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return Err(DirectError::from_alsa(e)),
+        }
+    }
+}
+
 /// The DAC itself, at exactly `rate`, in its deepest integer format.
 fn open_direct(device_id: &str, rate: u32) -> Result<(Stream, DeviceFormat), DirectError> {
     use crate::i18n::tr;
-    // Non-blocking: a blocking open of a busy `hw` device waits until the owner lets go, instead
-    // of saying "busy". Writes wait with `snd_pcm_wait` first, so they stay effectively blocking.
-    let pcm = PCM::new(device_id, Direction::Playback, true).map_err(DirectError::from_alsa)?;
+    let reservation = match card_index(device_id).map(|card| reserve::acquire(card, "SoSamb0 Music")) {
+        Some(Ok(r)) => Some(r),
+        Some(Err(ReserveError::Refused)) => return Err(DirectError::Busy),
+        // No session bus, no sound server: just try the card.
+        Some(Err(ReserveError::Unavailable(_))) | None => None,
+    };
+    let pcm = open_pcm(device_id, reservation.is_some())?;
     let (fmt, bits, chunk) = {
         let hw = HwParams::any(&pcm).map_err(DirectError::from_alsa)?;
         hw.set_access(Access::RWInterleaved).map_err(DirectError::from_alsa)?;
@@ -188,7 +219,7 @@ fn open_direct(device_id: &str, rate: u32) -> Result<(Stream, DeviceFormat), Dir
         exclusive: true,
         note: None,
     };
-    Ok((Stream { pcm, rate, chunk, samples: Vec::new(), bytes: Vec::new(), fmt }, format))
+    Ok((Stream { pcm, _reservation: reservation, rate, chunk, samples: Vec::new(), bytes: Vec::new(), fmt }, format))
 }
 
 /// The system sound through `name` (`default`): float if it takes it, at the sound server's rate.
@@ -217,7 +248,7 @@ fn open_shared(name: &str) -> Result<(Stream, DeviceFormat), String> {
         exclusive: false,
         note: None,
     };
-    Ok((Stream { pcm, rate, chunk, samples: Vec::new(), bytes: Vec::new(), fmt }, format))
+    Ok((Stream { pcm, _reservation: None, rate, chunk, samples: Vec::new(), bytes: Vec::new(), fmt }, format))
 }
 
 /// `hw:CARD=Chu2,DEV=0` → the card's own name ("Moondrop Chu2 DSP").
@@ -563,7 +594,7 @@ mod tests {
         let (_, format) = open_with(true, Some("hw:CARD=Dac,DEV=0"), 44_100, |_, _| Err::<((), DeviceFormat), _>(DirectError::Busy), || Ok(((), shared_format()))).unwrap();
         assert!(!format.exclusive);
         let note = format.note.expect("a note saying why");
-        assert!(note.contains("занят") || note.contains("sound server"), "{note}");
+        assert!(note.contains("занят") || note.contains("another program"), "{note}");
     }
 
     #[test]

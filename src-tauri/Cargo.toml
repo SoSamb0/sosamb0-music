@@ -64,6 +64,9 @@ strip = true
 # Sound output (ALSA: the system mixer, or a DAC directly for bit-perfect).
 alsa = "0.12"
 libc = "0.2"
+# Asking PipeWire / PulseAudio to let go of a DAC for bit-perfect (device reservation over D-Bus).
+dbus = "0.9"
+dbus-crossroads = "0.5"
 # The server password in the desktop keyring (Secret Service over D-Bus).
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 

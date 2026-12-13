@@ -2306,6 +2306,8 @@ dependencies = [
  "alsa",
  "ape-decoder",
  "crossbeam-channel",
+ "dbus",
+ "dbus-crossroads",
  "ebur128",
  "jni",
  "keyring",
