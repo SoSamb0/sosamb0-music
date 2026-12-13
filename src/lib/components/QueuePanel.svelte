@@ -84,8 +84,11 @@
 		<div class="list" bind:this={list} role="list">
 			{#each player.queue as item, i (item.token)}
 				{@const key = player.cacheKey(item.song)}
-				{#if item.auto && i > player.index && !player.queue[i - 1]?.auto}
-					<p class="auto-note">{t('Дальше — похожие треки')}</p>
+				{@const prev = player.queue[i - 1]}
+				{#if item.auto && i > player.index && (i === player.index + 1 || !prev?.auto || prev.via !== item.via)}
+					<p class="auto-note" class:am={item.via === 'audiomuse'}>
+						{item.via === 'audiomuse' ? t('Дальше — подобрано AudioMuse') : item.via === 'fallback' ? t('Дальше — без AudioMuse') : t('Дальше — похожие треки')}
+					</p>
 				{/if}
 				<div
 					class="row"
@@ -215,6 +218,10 @@
 		margin: 10px 12px 4px;
 		font-size: 12px;
 		color: var(--faint);
+	}
+
+	.auto-note.am {
+		color: var(--accent);
 	}
 
 	.row {

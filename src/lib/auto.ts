@@ -9,6 +9,7 @@
 // container is "<container>|<song id>", and "<container>|*" plays it shuffled.
 
 import { app } from './app.svelte';
+import { isAudioMusePlaylist } from './audiomuse/pick';
 import { library, SMART, smartList, type SmartKind } from './library.svelte';
 import { offline } from './offline.svelte';
 import { player } from './player.svelte';
@@ -109,7 +110,7 @@ async function children(parent: string): Promise<Item[]> {
 			return [...mixes, ...recent.map((a) => albumItem(a, t('Недавно слушали')))];
 		}
 		case 'playlists':
-			return (await api.playlists()).map((p) => ({
+			return (await api.playlists()).filter((p) => !isAudioMusePlaylist(p.name)).map((p) => ({
 				id: `pl:${p.id}`,
 				title: p.name,
 				subtitle: p.songCount !== undefined ? t('Треков: {songCount}', { songCount: p.songCount }) : undefined,

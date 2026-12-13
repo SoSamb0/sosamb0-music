@@ -34,6 +34,12 @@ object CarMode {
   private const val CLIENT = "SoSamb0-Music"
   private const val MAX = 400
 
+  /** A playlist AudioMuse wrote to the server itself (same rule as `isAudioMusePlaylist` in pick.ts). */
+  private fun isAudioMusePlaylist(name: String): Boolean {
+    val n = name.trim().lowercase()
+    return n.endsWith("_automatic") || n == "sonic fingerprint by audiomuse-ai"
+  }
+
   data class Server(
     val id: String, val url: String, val user: String, val token: String, val salt: String,
     val wifiKbps: Int, val mobileKbps: Int,
@@ -163,7 +169,8 @@ object CarMode {
         item("mix:random", tr("Случайный микс", "Random mix"), tr("100 треков из библиотеки", "100 tracks from the library"), playable = true, group = mixes),
         item("mix:fav", tr("Избранное", "Favourites"), playable = true, group = mixes),
       ) + albums(s, "recent", 12).map { albumItem(s, it, recentTitle) }
-      "playlists" -> return call(s, "getPlaylists").optJSONObject("playlists").list("playlist").map {
+      "playlists" -> return call(s, "getPlaylists").optJSONObject("playlists").list("playlist")
+        .filter { !isAudioMusePlaylist(it.optString("name")) }.map {
         val n = it.optInt("songCount", -1)
         item("pl:${it.optString("id")}", it.optString("name"), if (n >= 0) tr("Треков: $n", "Tracks: $n") else null, cover(s, it.optString("coverArt")), browsable = true)
       }

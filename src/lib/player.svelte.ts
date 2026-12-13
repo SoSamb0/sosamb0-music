@@ -8,12 +8,15 @@ import { invoke, listen, onEngineEvent, type EngineEvent, type PlayState, type S
 import type { Lyrics, Song } from './types';
 import { t } from './i18n.svelte';
 import { isMobile } from './platform';
+import { audiomuse, fallbackNote, type Via } from './audiomuse.svelte';
 
 export interface QueueItem {
 	token: number;
 	song: Song;
-	/** Added by endless playback, not by the listener. */
+	/** Picked by the player (radio, endless playback, mixes), not by the listener. */
 	auto?: boolean;
+	/** Where a picked track came from: AudioMuse, or a fallback when AudioMuse couldn't answer. */
+	via?: Via;
 }
 
 type CacheEvent =
@@ -511,16 +514,12 @@ class Player {
 		this.extending = true;
 		try {
 			const seen = new Set(this.queue.slice(-300).map((q) => q.song.id));
-			const found: Song[] = [];
-			const add = (list: Song[]) => {
-				for (const s of list) if (!seen.has(s.id) && !s.radioUrl) (seen.add(s.id), found.push(s));
-			};
-			add(await api.similarSongs(song.id, 40).catch(() => []));
-			if (found.length < 5 && song.genre) add(await api.randomSongs(40, song.genre).catch(() => []));
-			if (found.length < 5) add(await api.randomSongs(40).catch(() => []));
+			const pick = await audiomuse.similar(song, 40, 'mix', this.recentIds());
+			const found = pick.songs.filter((s) => !seen.has(s.id) && !s.radioUrl);
 			// Something else started meanwhile, or the listener changed the queue: decide again later.
 			if (!found.length || this.current !== song || this.nextIndex() !== null) return;
-			this.queue.push(...found.slice(0, 25).map((s) => ({ token: this.nextToken++, song: s, auto: true })));
+			if (pick.via === 'fallback') app.toast(fallbackNote(pick.reason));
+			this.queue.push(...found.slice(0, 25).map((s) => ({ token: this.nextToken++, song: s, auto: true, via: pick.via })));
 			this.unshuffled = null;
 			this.syncNext();
 			this.persist();
@@ -887,18 +886,42 @@ class Player {
 
 	// ------------------------------------------------------------------- extras
 
-	/** Endless mix of songs similar to `song`, falling back to its genre. */
+	/** Radio from `song`: tracks that sound like it, from AudioMuse (or a labelled fallback). */
 	async radio(song: Song) {
-		const api = app.api;
-		if (!api) return;
-		let similar = (await api.similarSongs(song.id, 60).catch(() => [])) as Song[];
-		if (similar.length < 5) similar = await api.randomSongs(60, song.genre).catch(() => []);
-		const rest = similar.filter((s) => s.id !== song.id);
+		if (!app.api) return;
+		const pick = await audiomuse.similar(song, 50, 'mix', this.recentIds());
+		const rest = pick.songs.filter((s) => s.id !== song.id);
 		const wasShuffle = this.shuffle;
 		this.shuffle = false;
 		this.play([song, ...rest], 0);
 		this.shuffle = wasShuffle;
-		app.toast(t('Радио по треку «{title}»', { title: song.title }));
+		this.mark(1, pick.via);
+		app.toast(
+			pick.via === 'audiomuse'
+				? t('Радио по треку «{title}» · AudioMuse', { title: song.title })
+				: `${t('Радио по треку «{title}»', { title: song.title })}. ${fallbackNote(pick.reason)}`
+		);
+	}
+
+	/** Play a mix the player picked (moods, "For you"): every track is marked with its source. */
+	playPicked(songs: Song[], via: Via, shuffled = false) {
+		if (!songs.length) return;
+		this.play(songs, 0, shuffled);
+		this.mark(0, via);
+	}
+
+	/** Mark the queue from `from` on as picked by the player. */
+	private mark(from: number, via: Via) {
+		for (const q of this.queue.slice(from)) (q.auto = true), (q.via = via);
+		this.persist();
+	}
+
+	/** Tracks played in the last `days` days: mixes leave them out when they can. */
+	recentIds(days = 3): Set<string> {
+		const since = Date.now() - days * 86_400_000;
+		const out = new Set<string>();
+		for (const h of this.history()) if (h.at >= since) out.add(h.id);
+		return out;
 	}
 
 	/** Star or unstar several tracks. */
@@ -999,10 +1022,13 @@ class Player {
 		clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {
 			try {
-				const songs = this.queue.slice(0, 1000).map((q) => $state.snapshot(q.song));
+				const kept = this.queue.slice(0, 1000);
+				const songs = kept.map((q) => $state.snapshot(q.song));
+				// Which tracks the player picked, and from where (older saves have none).
+				const picked = kept.map((q) => (q.auto ? (q.via ?? 'auto') : null));
 				localStorage.setItem(
 					QUEUE_KEY,
-					JSON.stringify({ server: app.api?.id, songs, index: Math.min(this.index, songs.length - 1), repeat: this.repeat, shuffle: this.shuffle })
+					JSON.stringify({ server: app.api?.id, songs, picked, index: Math.min(this.index, songs.length - 1), repeat: this.repeat, shuffle: this.shuffle })
 				);
 			} catch {
 				// Queue is too large for storage; it simply will not be restored.
@@ -1035,6 +1061,13 @@ class Player {
 			if (!saved || saved.server !== app.api?.id || !Array.isArray(saved.songs)) return;
 			tidyArtists(saved.songs);
 			this.queue = this.wrap(saved.songs);
+			if (Array.isArray(saved.picked))
+				this.queue.forEach((q, i) => {
+					const p = saved.picked[i];
+					if (!p) return;
+					q.auto = true;
+					if (p === 'audiomuse' || p === 'fallback') q.via = p;
+				});
 			this.index = Math.max(0, Math.min(saved.index ?? 0, this.queue.length - 1));
 			this.repeat = saved.repeat ?? 'off';
 			this.shuffle = !!saved.shuffle;

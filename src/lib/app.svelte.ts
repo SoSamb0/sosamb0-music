@@ -2,6 +2,7 @@ import { DemoApi } from './demo';
 import { serverHistory } from './serverHistory.svelte';
 import { settings } from './settings.svelte';
 import { makeServerConfig, Subsonic } from './subsonic';
+import { isAudioMusePlaylist } from './audiomuse/pick';
 import { invoke, useSimulatedEngine } from './tauri';
 import { isMobile } from './platform';
 import { setFullscreen } from './window';
@@ -208,7 +209,9 @@ class App {
 	async refreshPlaylists() {
 		this.playlistRevision++;
 		const list = await this.attempt(() => this.api!.playlists());
-		if (list) this.playlists = list;
+		// Playlists AudioMuse wrote to the server (clustering, fingerprint) are not the listener's own:
+		// kept out of every playlist list so they can't be mistaken for them.
+		if (list) this.playlists = list.filter((p) => !isAudioMusePlaylist(p.name));
 	}
 }
 

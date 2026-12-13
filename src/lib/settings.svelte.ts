@@ -177,6 +177,8 @@ interface Persisted {
 	scrobble: boolean;
 	/** When the queue runs out, keep playing songs like the last one. */
 	endless: boolean;
+	/** AudioMuse-AI's own address for the features Navidrome cannot relay; its token is kept by the system. */
+	audiomuse: { url: string };
 	discordAppId: string;
 	discord: {
 		enabled: boolean;
@@ -254,6 +256,7 @@ function defaults(): Persisted {
 		hotkeys: false,
 		scrobble: true,
 		endless: true,
+		audiomuse: { url: '' },
 		discordAppId: '',
 		discord: { enabled: false, appId: '', covers: true, hidePaused: false },
 		cache: { prefetch: true, ahead: 0 },
@@ -309,6 +312,7 @@ function load(): Persisted {
 			discord: { ...base.discord, ...saved.discord },
 			remote: { ...base.remote, ...saved.remote },
 			stream: { ...base.stream, ...saved.stream },
+			audiomuse: { ...base.audiomuse, ...saved.audiomuse },
 			look: { ...base.look, ...saved.look },
 			home: homeLayout(saved.home)
 		};

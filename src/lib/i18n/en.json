@@ -875,5 +875,17 @@
 	"Порты открыты.": "Ports opened.",
 	"Брандмауэр ({fw}) не пускает телефон к этому компьютеру.": "The firewall ({fw}) keeps phones away from this computer.",
 	"Если телефон не находит компьютер, брандмауэр ({fw}) может не пускать его.": "If the phone can't find this computer, the firewall ({fw}) may be keeping it out.",
-	"Разрешить": "Allow"
+	"Разрешить": "Allow",
+	"AudioMuse не настроен": "AudioMuse is not set up",
+	"AudioMuse доступен только в приложении": "AudioMuse works only in the app",
+	"AudioMuse недоступен": "AudioMuse is unreachable",
+	"AudioMuse не принял токен": "AudioMuse did not accept the token",
+	"Не задан токен AudioMuse": "No AudioMuse token set",
+	"AudioMuse ответил ошибкой {status}": "AudioMuse answered with error {status}",
+	"В AudioMuse выключен поиск по описанию (CLAP)": "Search by description (CLAP) is turned off in AudioMuse",
+	"AudioMuse не знает этот трек — подобрано без AudioMuse": "AudioMuse doesn't know this track — picked without AudioMuse",
+	"AudioMuse недоступен — подобрано без AudioMuse": "AudioMuse is unreachable — picked without AudioMuse",
+	"Дальше — подобрано AudioMuse": "Up next — picked by AudioMuse",
+	"Дальше — без AudioMuse": "Up next — without AudioMuse",
+	"Радио по треку «{title}» · AudioMuse": "Radio from “{title}” · AudioMuse"
 }

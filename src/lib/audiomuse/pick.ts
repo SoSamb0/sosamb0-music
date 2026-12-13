@@ -66,54 +66,58 @@ export function isAudioMusePlaylist(name: string): boolean {
 	return n.endsWith('_automatic') || n === FINGERPRINT_PLAYLIST;
 }
 
-/** AudioMuse's tags (musicnn's, plus its six mood features) that make sense as a mood or a genre. */
-const TAGS: Record<string, ['mood' | 'genre', string]> = {
-	sad: ['mood', 'Грустное'],
-	happy: ['mood', 'Весёлое'],
-	chill: ['mood', 'Спокойное'],
-	chillout: ['mood', 'Чилаут'],
-	relaxed: ['mood', 'Расслабленное'],
-	mellow: ['mood', 'Мягкое'],
-	beautiful: ['mood', 'Красивое'],
-	party: ['mood', 'Для вечеринки'],
-	danceable: ['mood', 'Танцевальное'],
-	aggressive: ['mood', 'Агрессивное'],
-	catchy: ['mood', 'Цепляющее'],
-	sexy: ['mood', 'Чувственное'],
-	'easy listening': ['mood', 'Лёгкое'],
-	rock: ['genre', 'Рок'],
-	'alternative rock': ['genre', 'Альтернативный рок'],
-	'classic rock': ['genre', 'Классический рок'],
-	'hard rock': ['genre', 'Хард-рок'],
-	'indie rock': ['genre', 'Инди-рок'],
-	'progressive rock': ['genre', 'Прогрессив-рок'],
-	punk: ['genre', 'Панк'],
-	metal: ['genre', 'Метал'],
-	'heavy metal': ['genre', 'Хеви-метал'],
-	pop: ['genre', 'Поп'],
-	'indie pop': ['genre', 'Инди-поп'],
-	alternative: ['genre', 'Альтернатива'],
-	indie: ['genre', 'Инди'],
-	electronic: ['genre', 'Электроника'],
-	electro: ['genre', 'Электро'],
-	house: ['genre', 'Хаус'],
-	dance: ['genre', 'Дэнс'],
-	ambient: ['genre', 'Эмбиент'],
-	experimental: ['genre', 'Экспериментальное'],
-	'hip-hop': ['genre', 'Хип-хоп'],
-	rnb: ['genre', 'R&B'],
-	soul: ['genre', 'Соул'],
-	funk: ['genre', 'Фанк'],
-	jazz: ['genre', 'Джаз'],
-	blues: ['genre', 'Блюз'],
-	folk: ['genre', 'Фолк'],
-	country: ['genre', 'Кантри'],
-	acoustic: ['genre', 'Акустика'],
-	instrumental: ['genre', 'Инструментал']
+/**
+ * AudioMuse's tags (musicnn's, plus its six mood features) that make sense as a mood or a genre, with
+ * their labels in both interface languages (this file has no imports, so no t()).
+ */
+// i18n-ignore-start
+const TAGS: Record<string, ['mood' | 'genre', string, string]> = {
+	sad: ['mood', 'Грустное', 'Sad'],
+	happy: ['mood', 'Весёлое', 'Happy'],
+	chill: ['mood', 'Спокойное', 'Calm'],
+	chillout: ['mood', 'Чилаут', 'Chillout'],
+	relaxed: ['mood', 'Расслабленное', 'Relaxed'],
+	mellow: ['mood', 'Мягкое', 'Mellow'],
+	beautiful: ['mood', 'Красивое', 'Beautiful'],
+	party: ['mood', 'Для вечеринки', 'Party'],
+	danceable: ['mood', 'Танцевальное', 'Danceable'],
+	aggressive: ['mood', 'Агрессивное', 'Aggressive'],
+	catchy: ['mood', 'Цепляющее', 'Catchy'],
+	sexy: ['mood', 'Чувственное', 'Sensual'],
+	'easy listening': ['mood', 'Лёгкое', 'Easy listening'],
+	rock: ['genre', 'Рок', 'Rock'],
+	'alternative rock': ['genre', 'Альтернативный рок', 'Alternative rock'],
+	'classic rock': ['genre', 'Классический рок', 'Classic rock'],
+	'hard rock': ['genre', 'Хард-рок', 'Hard rock'],
+	'indie rock': ['genre', 'Инди-рок', 'Indie rock'],
+	'progressive rock': ['genre', 'Прогрессив-рок', 'Progressive rock'],
+	punk: ['genre', 'Панк', 'Punk'],
+	metal: ['genre', 'Метал', 'Metal'],
+	'heavy metal': ['genre', 'Хеви-метал', 'Heavy metal'],
+	pop: ['genre', 'Поп', 'Pop'],
+	'indie pop': ['genre', 'Инди-поп', 'Indie pop'],
+	alternative: ['genre', 'Альтернатива', 'Alternative'],
+	indie: ['genre', 'Инди', 'Indie'],
+	electronic: ['genre', 'Электроника', 'Electronic'],
+	electro: ['genre', 'Электро', 'Electro'],
+	house: ['genre', 'Хаус', 'House'],
+	dance: ['genre', 'Дэнс', 'Dance'],
+	ambient: ['genre', 'Эмбиент', 'Ambient'],
+	experimental: ['genre', 'Экспериментальное', 'Experimental'],
+	'hip-hop': ['genre', 'Хип-хоп', 'Hip-hop'],
+	rnb: ['genre', 'R&B', 'R&B'],
+	soul: ['genre', 'Соул', 'Soul'],
+	funk: ['genre', 'Фанк', 'Funk'],
+	jazz: ['genre', 'Джаз', 'Jazz'],
+	blues: ['genre', 'Блюз', 'Blues'],
+	folk: ['genre', 'Фолк', 'Folk'],
+	country: ['genre', 'Кантри', 'Country'],
+	acoustic: ['genre', 'Акустика', 'Acoustic'],
+	instrumental: ['genre', 'Инструментал', 'Instrumental']
 };
 
-/** Which row a tag goes in and its (Russian, pass through `t()`) label; null for tags left out (decades, voices). */
-export function classifyTag(tag: string): { row: 'mood' | 'genre'; label: string } | null {
+/** Which row a tag goes in and its label; null for tags left out (decades, voices). */
+export function classifyTag(tag: string, lang: 'ru' | 'en' = 'ru'): { row: 'mood' | 'genre'; label: string } | null {
 	const hit = TAGS[tag.trim().toLowerCase()];
-	return hit ? { row: hit[0], label: hit[1] } : null;
+	return hit ? { row: hit[0], label: lang === 'en' ? hit[2] : hit[1] } : null;
 }

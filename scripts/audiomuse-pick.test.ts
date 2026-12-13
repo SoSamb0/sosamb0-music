@@ -61,6 +61,7 @@ test('isAudioMusePlaylist', () => {
 
 test('classifyTag', () => {
 	assert.deepEqual(classifyTag('sad'), { row: 'mood', label: 'Грустное' });
+	assert.equal(classifyTag('sad', 'en')?.label, 'Sad');
 	assert.equal(classifyTag('Rock')?.row, 'genre');
 	assert.equal(classifyTag('00s'), null);
 	assert.equal(classifyTag('female vocalists'), null);
