@@ -199,7 +199,7 @@ interface Persisted {
 }
 
 /** Sections of the home screen, in the order the user chose; hidden ones stay in the list. */
-export type HomeSection = 'pinned' | 'mixes' | 'genres' | 'newest' | 'recent' | 'frequent' | 'random' | 'playlists' | 'smart';
+export type HomeSection = 'pinned' | 'mixes' | 'foryou' | 'moods' | 'genres' | 'newest' | 'recent' | 'frequent' | 'random' | 'playlists' | 'smart';
 
 export interface HomeLayout {
 	order: HomeSection[];
@@ -211,6 +211,8 @@ export interface HomeLayout {
 export const HOME_SECTIONS: Record<HomeSection, string> = {
 	get pinned() { return t('Закреплённое'); },
 	get mixes() { return t('Миксы'); },
+	get foryou() { return t('Для вас · AudioMuse'); },
+	get moods() { return t('Настроения · AudioMuse'); },
 	get genres() { return t('Миксы по жанрам'); },
 	get newest() { return t('Недавно добавленные'); },
 	get recent() { return t('Вы недавно слушали'); },
@@ -220,7 +222,7 @@ export const HOME_SECTIONS: Record<HomeSection, string> = {
 	get smart() { return t('Умные плейлисты'); }
 };
 
-const HOME_ORDER: HomeSection[] = ['pinned', 'mixes', 'genres', 'newest', 'recent', 'playlists', 'frequent', 'smart', 'random'];
+const HOME_ORDER: HomeSection[] = ['pinned', 'mixes', 'foryou', 'moods', 'genres', 'newest', 'recent', 'playlists', 'frequent', 'smart', 'random'];
 
 const KEY = 'lumen.settings.v1';
 
@@ -288,7 +290,8 @@ function defaults(): Persisted {
 			vizStyle: 'off',
 			vizPlace: 'below'
 		},
-		home: { order: [...HOME_ORDER], hidden: [], pinned: [] }
+		// Genre mixes go by tags; new installs start with AudioMuse's moods instead (the editor brings them back).
+		home: { order: [...HOME_ORDER], hidden: ['genres'], pinned: [] }
 	};
 }
 
@@ -323,9 +326,15 @@ function load(): Persisted {
 
 /** A saved home layout, with sections added in newer versions appended. */
 function homeLayout(saved: Partial<HomeLayout> | undefined): HomeLayout {
-	const order = (saved?.order ?? []).filter((s) => s in HOME_SECTIONS);
-	for (const s of HOME_ORDER) if (!order.includes(s)) order.push(s);
-	return { order, hidden: saved?.hidden ?? [], pinned: saved?.pinned ?? [] };
+	if (!saved) return { order: [...HOME_ORDER], hidden: ['genres'], pinned: [] };
+	const order = (saved.order ?? []).filter((s) => s in HOME_SECTIONS);
+	// A section added in a newer version goes after the one it follows by default.
+	HOME_ORDER.forEach((s, i) => {
+		if (order.includes(s)) return;
+		const after = HOME_ORDER.slice(0, i).reverse().find((p) => order.includes(p));
+		order.splice(after ? order.indexOf(after) + 1 : 0, 0, s);
+	});
+	return { order, hidden: saved.hidden ?? [], pinned: saved.pinned ?? [] };
 }
 
 class Settings {

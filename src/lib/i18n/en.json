@@ -913,5 +913,17 @@
 	"Опишите, что хочется послушать: «спокойное пианино на вечер», «энергичный рок для дороги».": "Describe what you'd like to hear: “calm piano for the evening”, “energetic rock for the road”.",
 	"Не получилось спросить AudioMuse.": "Couldn't ask AudioMuse.",
 	"AudioMuse ничего не нашёл по этому описанию.": "AudioMuse found nothing for this description.",
-	"Играть всё": "Play all"
+	"Играть всё": "Play all",
+	"Для вас · AudioMuse": "For you · AudioMuse",
+	"Настроения · AudioMuse": "Moods · AudioMuse",
+	"AudioMuse пока не знает, что вы слушаете": "AudioMuse doesn't know what you listen to yet",
+	"Под это настроение ничего не нашлось": "Nothing found for this mood",
+	"Настроение: {name} · AudioMuse": "Mood: {name} · AudioMuse",
+	"Для вас": "For you",
+	"Микс по вашим прослушиваниям": "A mix from what you play",
+	"50 треков, каждый раз новый": "50 tracks, new every time",
+	"Настроения": "Moods",
+	"Собрать микс": "Make a mix",
+	"Настроение": "Mood",
+	"Выберите настроение и, если хотите, жанр — микс соберётся заново при каждом запуске.": "Pick a mood and, if you like, a genre — the mix is made afresh every time."
 }

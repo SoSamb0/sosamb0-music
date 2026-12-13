@@ -12,6 +12,8 @@
 	import { player } from '$lib/player.svelte';
 	import { settings, type HomeSection } from '$lib/settings.svelte';
 	import type { AlbumListType, Song } from '$lib/types';
+	import { audiomuse } from '$lib/audiomuse.svelte';
+	import { untrack } from 'svelte';
 
 	const SHELVES: Partial<Record<HomeSection, { type: AlbumListType; title: string }>> = {
 		newest: { type: 'newest', title: t('Недавно добавленные') },
@@ -57,6 +59,37 @@
 	let busy = $state<string | null>(null);
 	let editing = $state(false);
 
+	// AudioMuse: "For you" and moods need the direct connection.
+	$effect(() => untrack(() => void audiomuse.detect()));
+	const amOn = $derived(audiomuse.direct === 'on');
+	const tags = loader(() => (audiomuse.direct === 'on' ? audiomuse.tags() : Promise.resolve(null)));
+	let mood = $state<string | null>(null);
+	let genre = $state<string | null>(null);
+
+	async function forYou() {
+		busy = 'foryou';
+		const songs = await app.attempt(() => audiomuse.forYou(50, player.recentIds()));
+		busy = null;
+		if (!songs) return;
+		if (!songs.length) return app.toast(t('AudioMuse пока не знает, что вы слушаете'));
+		player.playPicked(songs, 'audiomuse');
+		app.toast(t('Для вас · AudioMuse'));
+	}
+
+	async function moodMix() {
+		const ids = [mood, genre].filter((x): x is string => !!x);
+		if (!ids.length) return;
+		const all = [...(tags.value?.moods ?? []), ...(tags.value?.genres ?? [])];
+		const name = ids.map((id) => all.find((x) => x.id === id)?.label ?? id).join(' + ');
+		busy = 'mood';
+		const songs = await app.attempt(() => audiomuse.moodMix(ids, 50, player.recentIds()));
+		busy = null;
+		if (!songs) return;
+		if (!songs.length) return app.toast(t('Под это настроение ничего не нашлось'));
+		player.playPicked(songs, 'audiomuse');
+		app.toast(t('Настроение: {name} · AudioMuse', { name }));
+	}
+
 	async function mix(key: string, load: () => Promise<Song[]>, empty: string) {
 		busy = key;
 		const songs = await app.attempt(load);
@@ -100,6 +133,36 @@
 					<span class="text"><b>{t('Избранное')}</b><small>{t('Вперемешку')}</small></span>
 				</button>
 			</div>
+		{:else if section === 'foryou' && amOn}
+			<div class="section-head"><h2>{t('Для вас')}</h2><span class="am-tag">AudioMuse</span></div>
+			<div class="mixes">
+				<button class="mix primary" onclick={forYou} disabled={busy !== null}>
+					<span class="ico">{#if busy === 'foryou'}<span class="spinner"></span>{:else}<Icon name="wave" size={20} />{/if}</span>
+					<span class="text"><b>{t('Микс по вашим прослушиваниям')}</b><small>{t('50 треков, каждый раз новый')}</small></span>
+				</button>
+			</div>
+		{:else if section === 'moods' && amOn && (tags.value?.moods.length || tags.value?.genres.length)}
+			<div class="section-head">
+				<h2>{t('Настроения')}</h2>
+				<button class="btn" onclick={moodMix} disabled={busy !== null || (!mood && !genre)}>
+					{#if busy === 'mood'}<span class="spinner"></span>{:else}<Icon name="play" size={16} />{/if}{t('Собрать микс')}
+				</button>
+			</div>
+			{#if tags.value?.moods.length}
+				<div class="chips tags" role="radiogroup" aria-label={t('Настроение')}>
+					{#each tags.value.moods as m (m.id)}
+						<button class="chip-btn" class:picked={mood === m.id} role="radio" aria-checked={mood === m.id} onclick={() => (mood = mood === m.id ? null : m.id)}>{m.label}</button>
+					{/each}
+				</div>
+			{/if}
+			{#if tags.value?.genres.length}
+				<div class="chips tags" role="radiogroup" aria-label={t('Жанр')}>
+					{#each tags.value.genres as g (g.id)}
+						<button class="chip-btn small-chip" class:picked={genre === g.id} role="radio" aria-checked={genre === g.id} onclick={() => (genre = genre === g.id ? null : g.id)}>{g.label}</button>
+					{/each}
+				</div>
+			{/if}
+			<p class="am-hint">{t('Выберите настроение и, если хотите, жанр — микс соберётся заново при каждом запуске.')}</p>
 		{:else if section === 'genres' && genres.value?.length}
 			<div class="section-head"><h2>{t('Миксы по жанрам')}</h2></div>
 			<div class="chips">
@@ -265,6 +328,34 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+
+	.chips.tags + .chips.tags {
+		margin-top: 10px;
+	}
+
+	.chip-btn.picked {
+		background: var(--accent-soft);
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+
+	.chip-btn.small-chip {
+		height: 32px;
+		padding: 0 13px;
+		font-size: 13px;
+	}
+
+	.am-tag {
+		margin-right: auto;
+		font-size: 12px;
+		color: var(--accent);
+	}
+
+	.am-hint {
+		margin-top: 10px;
+		font-size: 12.5px;
+		color: var(--muted);
 	}
 
 	.chip-btn {
