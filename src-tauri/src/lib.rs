@@ -1,4 +1,5 @@
 mod audio;
+mod audiomuse;
 mod cast;
 mod i18n;
 mod discord;
@@ -421,6 +422,7 @@ pub fn run() {
             cast_control,
             cast_status,
             artist_photo,
+            audiomuse::audiomuse_request,
         ])
         .run(tauri::generate_context!())
         .expect("error while running SoSamb0 Music");

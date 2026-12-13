@@ -35,6 +35,37 @@
 	import { ACCENTS, DEFAULT_DISCORD_APP_ID, settings, type Look } from '$lib/settings.svelte';
 	import { isMobile, os } from '$lib/platform';
 	import { inTauri, invoke } from '$lib/tauri';
+	import { audiomuse, TOKEN_SECRET } from '$lib/audiomuse.svelte';
+	import { untrack } from 'svelte';
+
+	// AudioMuse-AI: what reaches it through Navidrome, and the direct connection.
+	let amUrl = $state(settings.data.audiomuse.url);
+	let amToken = $state('');
+	let amTokenSaved = $state(false);
+	$effect(() => {
+		untrack(() => audiomuse.detect());
+		if (inTauri) invoke<string | null>('secret_get', { name: TOKEN_SECRET }).then((v) => (amTokenSaved = !!v));
+	});
+	async function amConnect() {
+		settings.data.audiomuse.url = amUrl.trim().replace(/\/+$/, '');
+		settings.save();
+		if (amToken.trim()) {
+			const value = amToken.trim();
+			const ok = await app.attempt(async () => (await invoke('secret_set', { name: TOKEN_SECRET, value }), true), t('Не удалось сохранить токен'));
+			if (!ok) return;
+			amToken = '';
+			amTokenSaved = true;
+		}
+		await audiomuse.check();
+	}
+	function amDisconnect() {
+		settings.data.audiomuse.url = '';
+		settings.save();
+		amUrl = '';
+		amTokenSaved = false;
+		invoke('secret_delete', { name: TOKEN_SECRET }).catch(() => {});
+		audiomuse.check();
+	}
 
 	const data = $derived(settings.data);
 	const look = $derived(settings.data.look);
@@ -280,6 +311,48 @@
 					</select>
 				</div>
 			{/each}
+		</div>
+	</section>
+
+	<section>
+		<h2>AudioMuse-AI</h2>
+		<div class="card">
+			<div class="row">
+				<div class="grow">
+					<div class="strong am-state">
+						<span class="dot" class:am-on={audiomuse.navidrome === 'on'}></span>
+						{audiomuse.navidrome === 'on' ? t('Через Navidrome: работает') : audiomuse.navidrome === 'off' ? t('Через Navidrome: не найден') : t('Через Navidrome: проверка…')}
+					</div>
+					<div class="hint">{t('Похоже по звучанию, радио по треку и бесконечное воспроизведение. Нужен плагин AudioMuse в Navidrome.')}</div>
+				</div>
+			</div>
+			<div class="row">
+				<div class="grow">
+					<div class="strong am-state">
+						<span class="dot" class:am-on={audiomuse.direct === 'on'}></span>
+						{#if audiomuse.direct === 'on'}{t('Прямое подключение: работает')}{:else if audiomuse.direct === 'checking'}{t('Прямое подключение: проверка…')}{:else if audiomuse.direct === 'error'}{t('Прямое подключение: {error}', { error: audiomuse.directError })}{:else}{t('Прямое подключение: не настроено')}{/if}
+					</div>
+					<div class="hint">{t('Поиск по описанию, «Для вас» и настроения. Адрес AudioMuse и его API-токен (тот же, что у плагина в Navidrome); токен хранит система.')}</div>
+				</div>
+			</div>
+			{#if data.demo}
+				<div class="row sub"><div class="hint">{t('В демо-библиотеке AudioMuse показан на примерах.')}</div></div>
+			{:else}
+				<div class="row am-form">
+					<input class="field" bind:value={amUrl} placeholder="http://192.168.1.10:8000" spellcheck="false" onkeydown={(e) => e.stopPropagation()} aria-label={t('Адрес AudioMuse')} />
+					<input
+						class="field"
+						type="password"
+						bind:value={amToken}
+						placeholder={amTokenSaved ? t('Токен сохранён') : t('API-токен')}
+						autocomplete="off"
+						onkeydown={(e) => e.stopPropagation()}
+						aria-label={t('API-токен AudioMuse')}
+					/>
+					<button class="btn" onclick={amConnect} disabled={!amUrl.trim() || audiomuse.direct === 'checking'}>{t('Проверить')}</button>
+					{#if data.audiomuse.url}<button class="btn" onclick={amDisconnect}>{t('Отключить')}</button>{/if}
+				</div>
+			{/if}
 		</div>
 	</section>
 
@@ -1035,6 +1108,28 @@
 	.dot.on {
 		background: #5865f2;
 		box-shadow: 0 0 8px #5865f2;
+	}
+
+	.dot.am-on {
+		background: var(--accent);
+	}
+
+	.am-state {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.am-form {
+		flex-wrap: wrap;
+		gap: 10px;
+		padding-top: 4px;
+		border-top: 0 !important;
+	}
+
+	.am-form .field {
+		flex: 1 1 200px;
+		min-width: 0;
 	}
 
 	.thumb {

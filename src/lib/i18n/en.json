@@ -892,5 +892,20 @@
 	"К текущему": "Back to playing",
 	"Включите трек — здесь появятся похожие по звучанию.": "Play a track to see what sounds like it.",
 	"Похожих треков не нашлось.": "No similar tracks found.",
-	"Подобрано AudioMuse": "Picked by AudioMuse"
+	"Подобрано AudioMuse": "Picked by AudioMuse",
+	"Через Navidrome: работает": "Through Navidrome: working",
+	"Через Navidrome: не найден": "Through Navidrome: not found",
+	"Через Navidrome: проверка…": "Through Navidrome: checking…",
+	"Похоже по звучанию, радио по треку и бесконечное воспроизведение. Нужен плагин AudioMuse в Navidrome.": "Similar by sound, track radio and endless playback. Needs the AudioMuse plugin in Navidrome.",
+	"Прямое подключение: работает": "Direct connection: working",
+	"Прямое подключение: проверка…": "Direct connection: checking…",
+	"Прямое подключение: {error}": "Direct connection: {error}",
+	"Прямое подключение: не настроено": "Direct connection: not set up",
+	"Поиск по описанию, «Для вас» и настроения. Адрес AudioMuse и его API-токен (тот же, что у плагина в Navidrome); токен хранит система.": "Search by description, “For you” and moods. AudioMuse's address and its API token (the same as the Navidrome plugin's); the system keeps the token.",
+	"В демо-библиотеке AudioMuse показан на примерах.": "In the demo library AudioMuse is shown with examples.",
+	"Адрес AudioMuse": "AudioMuse address",
+	"Токен сохранён": "Token saved",
+	"API-токен": "API token",
+	"API-токен AudioMuse": "AudioMuse API token",
+	"Не удалось сохранить токен": "Couldn't save the token"
 }
