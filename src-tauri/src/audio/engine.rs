@@ -849,7 +849,12 @@ impl Engine {
         let path = match (self.current_segment(), &self.dev) {
             (Some(seg), Some(dev)) => {
                 let dsp_active = self.dsp.is_active();
-                let volume_unity = self.shared.volume() == 1.0;
+                // On Android's bit-perfect path the player applies the phone's volume itself.
+                #[cfg(target_os = "android")]
+                let system = if dev.exclusive { crate::android_media::system_gain() } else { 1.0 };
+                #[cfg(not(target_os = "android"))]
+                let system = 1.0;
+                let volume_unity = self.shared.volume() * system == 1.0;
                 let processed = seg.resampled
                     || seg.gain != 1.0
                     || dsp_active

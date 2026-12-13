@@ -201,7 +201,7 @@
 	"Диск {disc}": "Disc {disc}",
 	"Длительность": "Duration",
 	"Для bit-perfect подключите USB-ЦАП и включите «Bit-perfect через USB-ЦАП» выше (Android 14+). Без него чище всего — громкость 100%, обработка и ReplayGain выключены.": "For bit-perfect, connect a USB DAC and turn on “Bit-perfect to a USB DAC” above (Android 14+). Without it, cleanest is volume 100% with processing and ReplayGain off.",
-	"Для bit-perfect: USB-ЦАП, громкость в плеере 100%, обработка и ReplayGain выключены.": "For bit-perfect: a USB DAC, player volume 100%, processing and ReplayGain off.",
+	"Для bit-perfect: громкость телефона на максимуме, обработка и ReplayGain выключены. Тише — уже с обработкой. Если у ЦАПа нет своей регулировки (как у USB-C наушников), на максимуме будет очень громко.": "For bit-perfect: phone volume at maximum, processing and ReplayGain off. Lower volume means processing. If the DAC has no volume control of its own (as with USB-C earphones), maximum is very loud.",
 	"Для bit-perfect: включите эксклюзивный режим, поставьте громкость на 100% и отключите обработку и ReplayGain.": "For bit-perfect: turn on exclusive mode, set volume to 100% and turn off processing and ReplayGain.",
 	"Для альбомов и плейлистов без интернета.": "For albums and playlists without internet.",
 	"Для опытных": "Advanced",

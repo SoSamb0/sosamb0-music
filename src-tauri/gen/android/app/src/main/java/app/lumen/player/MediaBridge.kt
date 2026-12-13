@@ -95,6 +95,9 @@ object MediaBridge {
   /** Where media plays now: the headphones' or speaker's name, and its kind. */
   @JvmStatic private external fun nativeRoute(name: String, kind: String)
 
+  /** The phone's volume for the player to apply itself (bit-perfect only, see [watchVolume]). */
+  @JvmStatic private external fun nativeSystemGain(gain: Double)
+
   fun init(context: Context) {
     // The activity can be recreated; the session belongs to the process.
     if (session != null) return
@@ -520,6 +523,7 @@ object MediaBridge {
     }
     if (!ok) return fail(tr("Android не включил bit-perfect для «$name»", "Android didn't turn on bit-perfect for “$name”"))
     bitPerfectDevice = usb
+    watchVolume(usb)
     val encoding = when (best.format.encoding) {
       AudioFormat.ENCODING_PCM_32BIT -> "i32"
       AudioFormat.ENCODING_PCM_24BIT_PACKED -> "i24"
@@ -529,11 +533,58 @@ object MediaBridge {
     return JSONObject().put("deviceId", usb.id).put("name", name).put("rate", rate).put("encoding", encoding).toString()
   }
 
+  /**
+   * The phone's media volume on [device], as the factor Android's mixer would apply: the same
+   * steps and curve as without bit-perfect.
+   */
+  private fun systemGain(device: AudioDeviceInfo): Double {
+    val stream = AudioManager.STREAM_MUSIC
+    val index = audio.getStreamVolume(stream)
+    if (index <= 0 || audio.isStreamMute(stream)) return 0.0
+    val db = audio.getStreamVolumeDb(stream, index, device.type).toDouble()
+    return if (db.isFinite()) Math.pow(10.0, db / 20.0).coerceIn(0.0, 1.0) else 0.0
+  }
+
+  private var volumeReceiver: BroadcastReceiver? = null
+
+  private fun applyVolume(device: AudioDeviceInfo) {
+    val gain = systemGain(device)
+    android.util.Log.i("Lumen", "bit-perfect volume: %.1f dB".format(Locale.ROOT, 20 * Math.log10(gain)))
+    nativeSystemGain(gain)
+  }
+
+  /**
+   * Bit-perfect leaves the volume to the DAC, and many DACs (USB-C earphones especially) have
+   * none: they would play at full scale whatever the buttons say. So the player applies the
+   * phone's volume itself, from now and on every change, until [unwatchVolume].
+   */
+  private fun watchVolume(device: AudioDeviceInfo) {
+    applyVolume(device)
+    if (volumeReceiver != null) return
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) {
+        bitPerfectDevice?.let { applyVolume(it) }
+      }
+    }
+    volumeReceiver = receiver
+    val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION").apply {
+      addAction("android.media.STREAM_MUTE_CHANGED_ACTION")
+    }
+    ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+  }
+
+  private fun unwatchVolume() {
+    volumeReceiver?.let { app.unregisterReceiver(it) }
+    volumeReceiver = null
+    nativeSystemGain(1.0)
+  }
+
   /** Give the DAC back to the system mixer, so other apps are heard again. */
   @JvmStatic
   fun bitPerfectClose() {
     val device = bitPerfectDevice ?: return
     bitPerfectDevice = null
+    unwatchVolume()
     if (Build.VERSION.SDK_INT >= 34) {
       try {
         audio.clearPreferredMixerAttributes(musicAttributes, device)

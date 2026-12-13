@@ -180,6 +180,23 @@ pub fn bit_perfect_open(rate: u32) -> Result<BitPerfect, String> {
     })
 }
 
+/// The phone's volume, as a factor, for the player to apply itself. Bit-perfect output skips
+/// Android's mixer, and with it the volume: Android leaves that to the DAC, and many DACs (USB-C
+/// earphones like the Moondrop Chu2 DSP) have no volume control of their own, so they would play
+/// at full scale whatever the volume buttons say. 1.0 when bit-perfect is off.
+static SYSTEM_GAIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x3FF0_0000_0000_0000);
+
+pub fn system_gain() -> f64 {
+    f64::from_bits(SYSTEM_GAIN.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// `MediaBridge.nativeSystemGain(gain)`: the volume buttons moved while bit-perfect is on.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_lumen_player_MediaBridge_nativeSystemGain(_env: JNIEnv, _class: JClass, gain: f64) {
+    let gain = if gain.is_finite() { gain.clamp(0.0, 1.0) } else { 0.0 };
+    SYSTEM_GAIN.store(gain.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
 /// `MediaBridge.bitPerfectClose()`
 pub fn bit_perfect_close() {
     with_bridge(|env, class| env.call_static_method(class, "bitPerfectClose", "()V", &[]).map(drop));

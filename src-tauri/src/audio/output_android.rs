@@ -279,8 +279,8 @@ impl Output {
                 self.stream = None;
                 let answer = open(exclusive, rate).map(|(stream, format)| {
                     self.gain.step = 1.0 / (FADE_SECS * stream.rate as f64);
-                    self.gain.current = self.shared.volume();
                     self.stream = Some(stream);
+                    self.gain.current = self.level();
                     format
                 });
                 let _ = reply.send(answer);
@@ -338,6 +338,17 @@ impl Output {
         self.running = false;
     }
 
+    /// The player's volume, and on the bit-perfect path the phone's too: Android doesn't apply it
+    /// there (see `android_media::system_gain`).
+    fn level(&self) -> f64 {
+        let volume = self.shared.volume();
+        if self.stream.as_ref().is_some_and(|s| s.bit_perfect) {
+            volume * crate::android_media::system_gain()
+        } else {
+            volume
+        }
+    }
+
     /// Drop everything queued in the ring and restart the play counter.
     fn discard(&mut self, fade_in: bool) {
         let n = self.consumer.slots();
@@ -353,7 +364,7 @@ impl Output {
         self.shared.frames_played.store(0, Ordering::Release);
         self.shared.tap.lock().clear();
         self.fade_out = false;
-        self.gain.current = if fade_in { 0.0 } else { self.shared.volume() };
+        self.gain.current = if fade_in { 0.0 } else { self.level() };
     }
 
     /// Complete a pause or flush that was waiting for its fade-out.
@@ -383,13 +394,14 @@ impl Output {
 
     /// Move one chunk from the ring to the device, blocking until it fits.
     fn render(&mut self) -> Result<(), AudioError> {
+        let level = self.level();
         let Some(s) = &mut self.stream else {
             self.running = false;
             return Ok(());
         };
         let queued = self.consumer.slots() / CHANNELS;
         let frames = queued.min(s.chunk);
-        self.gain.target = if self.fade_out { 0.0 } else { self.shared.volume() };
+        self.gain.target = if self.fade_out { 0.0 } else { level };
 
         if frames > 0 {
             s.samples.clear();
