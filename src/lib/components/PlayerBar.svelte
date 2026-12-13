@@ -41,6 +41,15 @@
 		settings.data.look.coverShape === 'round' || (settings.data.look.coverShape === 'vinyl' && settings.data.look.vinylEverywhere)
 	);
 	const sleeping = $derived(player.sleepUntil !== null || player.sleepAfterTrack);
+
+	// Things used now and then share one button, so the bar keeps only what is used all the time.
+	function more(e: MouseEvent) {
+		menu.open(e, [
+			{ label: t('Звук и эквалайзер'), icon: 'sliders', action: () => (app.soundOpen = true) },
+			{ label: player.castTarget ? t('Играет на «{name}»', { name: player.castTarget.name }) : t('Где играть'), icon: 'cast', action: () => castMenu(e) },
+			{ label: sleeping ? t('Таймер сна включён') : t('Таймер сна'), icon: 'moon', action: () => openSleepMenu(e) }
+		]);
+	}
 </script>
 
 <footer class="bar">
@@ -99,11 +108,7 @@
 		<button class="icon-btn" class:on={app.panel === 'queue'} onclick={() => (app.panel = app.panel === 'queue' ? null : 'queue')} aria-label={t('Очередь')} title={t('Очередь')}>
 			<Icon name="queue" />
 		</button>
-		<button class="icon-btn" class:on={settings.data.dsp.enabled} onclick={() => (app.soundOpen = true)} aria-label={t('Звук и эквалайзер')} title={t('Звук и эквалайзер')}>
-			<Icon name="sliders" />
-		</button>
-		<button class="icon-btn" class:on={!!player.castTarget} onclick={castMenu} aria-label={t('Где играть')} title={player.castTarget ? t('Играет на «{name}»', { name: player.castTarget.name }) : t('Играть на колонке или телевизоре')}><Icon name="cast" /></button>
-		<button class="icon-btn" class:on={sleeping} onclick={openSleepMenu} aria-label={t('Таймер сна')} title={t('Таймер сна')}><Icon name="moon" /></button>
+		<button class="icon-btn" class:on={!!player.castTarget || sleeping} onclick={more} aria-label={t('Ещё: звук, где играть, таймер сна')} title={t('Ещё: звук, где играть, таймер сна')}><Icon name="more" /></button>
 		<div class="volume" onwheel={wheel}>
 			<button class="icon-btn" onclick={toggleMute} aria-label={volume > 0 ? t('Выключить звук') : t('Включить звук')}>
 				<Icon name={volume === 0 ? 'mute' : volume < 0.5 ? 'volumeLow' : 'volume'} />

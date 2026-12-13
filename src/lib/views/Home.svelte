@@ -63,8 +63,10 @@
 	$effect(() => untrack(() => void audiomuse.detect()));
 	const amOn = $derived(audiomuse.direct === 'on');
 	const tags = loader(() => (audiomuse.direct === 'on' ? audiomuse.tags() : Promise.resolve(null)));
-	let mood = $state<string | null>(null);
-	let genre = $state<string | null>(null);
+	// The genre that narrows every mood mix ("sad" + "rock"), remembered; empty = any genre.
+	const GENRE_KEY = 'lumen.audiomuse.moodGenre';
+	let genre = $state(localStorage.getItem(GENRE_KEY) ?? '');
+	$effect(() => localStorage.setItem(GENRE_KEY, genre));
 
 	async function forYou() {
 		busy = 'foryou';
@@ -76,12 +78,11 @@
 		app.toast(t('Для вас · AudioMuse'));
 	}
 
-	async function moodMix() {
-		const ids = [mood, genre].filter((x): x is string => !!x);
-		if (!ids.length) return;
+	async function moodMix(mood: string) {
+		const ids = [mood, genre].filter(Boolean);
 		const all = [...(tags.value?.moods ?? []), ...(tags.value?.genres ?? [])];
 		const name = ids.map((id) => all.find((x) => x.id === id)?.label ?? id).join(' + ');
-		busy = 'mood';
+		busy = `mood:${mood}`;
 		const songs = await app.attempt(() => audiomuse.moodMix(ids, 50, player.recentIds()));
 		busy = null;
 		if (!songs) return;
@@ -132,37 +133,34 @@
 					<span class="ico">{#if busy === 'fav'}<span class="spinner"></span>{:else}<Icon name="heart" size={20} />{/if}</span>
 					<span class="text"><b>{t('Избранное')}</b><small>{t('Вперемешку')}</small></span>
 				</button>
+				{#if amOn}
+					<button class="mix" onclick={forYou} disabled={busy !== null} title={t('Микс по вашим прослушиваниям, каждый раз новый')}>
+						<span class="ico">{#if busy === 'foryou'}<span class="spinner"></span>{:else}<Icon name="wave" size={20} />{/if}</span>
+						<span class="text"><b>{t('Для вас')}</b><small>{t('Подбирает AudioMuse')}</small></span>
+					</button>
+				{/if}
 			</div>
-		{:else if section === 'foryou' && amOn}
-			<div class="section-head"><h2>{t('Для вас')}</h2><span class="am-tag">AudioMuse</span></div>
-			<div class="mixes">
-				<button class="mix primary" onclick={forYou} disabled={busy !== null}>
-					<span class="ico">{#if busy === 'foryou'}<span class="spinner"></span>{:else}<Icon name="wave" size={20} />{/if}</span>
-					<span class="text"><b>{t('Микс по вашим прослушиваниям')}</b><small>{t('50 треков, каждый раз новый')}</small></span>
-				</button>
-			</div>
-		{:else if section === 'moods' && amOn && (tags.value?.moods.length || tags.value?.genres.length)}
+		{:else if section === 'moods' && amOn && tags.value?.moods.length}
 			<div class="section-head">
 				<h2>{t('Настроения')}</h2>
-				<button class="btn" onclick={moodMix} disabled={busy !== null || (!mood && !genre)}>
-					{#if busy === 'mood'}<span class="spinner"></span>{:else}<Icon name="play" size={16} />{/if}{t('Собрать микс')}
-				</button>
+				{#if tags.value.genres.length}
+					<label class="genre-pick">
+						<span>{t('Жанр')}</span>
+						<select class="field" bind:value={genre} aria-label={t('Жанр для микса по настроению')}>
+							<option value="">{t('любой')}</option>
+							{#each tags.value.genres as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
+						</select>
+					</label>
+				{/if}
 			</div>
-			{#if tags.value?.moods.length}
-				<div class="chips tags" role="radiogroup" aria-label={t('Настроение')}>
-					{#each tags.value.moods as m (m.id)}
-						<button class="chip-btn" class:picked={mood === m.id} role="radio" aria-checked={mood === m.id} onclick={() => (mood = mood === m.id ? null : m.id)}>{m.label}</button>
-					{/each}
-				</div>
-			{/if}
-			{#if tags.value?.genres.length}
-				<div class="chips tags" role="radiogroup" aria-label={t('Жанр')}>
-					{#each tags.value.genres as g (g.id)}
-						<button class="chip-btn small-chip" class:picked={genre === g.id} role="radio" aria-checked={genre === g.id} onclick={() => (genre = genre === g.id ? null : g.id)}>{g.label}</button>
-					{/each}
-				</div>
-			{/if}
-			<p class="am-hint">{t('Выберите настроение и, если хотите, жанр — микс соберётся заново при каждом запуске.')}</p>
+			<div class="moods">
+				{#each tags.value.moods as m, i (m.id)}
+					<button class="mood" style:--hue={(i * 47 + 330) % 360} onclick={() => moodMix(m.id)} disabled={busy !== null}>
+						{#if busy === `mood:${m.id}`}<span class="spinner"></span>{:else}<Icon name="play" size={14} />{/if}
+						<span>{m.label}</span>
+					</button>
+				{/each}
+			</div>
 		{:else if section === 'genres' && genres.value?.length}
 			<div class="section-head"><h2>{t('Миксы по жанрам')}</h2></div>
 			<div class="chips">
@@ -258,7 +256,7 @@
 
 	.mixes {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 		gap: 10px;
 	}
 
@@ -330,32 +328,59 @@
 		gap: 8px;
 	}
 
-	.chips.tags + .chips.tags {
-		margin-top: 10px;
-	}
-
-	.chip-btn.picked {
-		background: var(--accent-soft);
-		border-color: var(--accent);
-		color: var(--accent);
-	}
-
-	.chip-btn.small-chip {
-		height: 32px;
-		padding: 0 13px;
+	.genre-pick {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		font-size: 13px;
-	}
-
-	.am-tag {
-		margin-right: auto;
-		font-size: 12px;
-		color: var(--accent);
-	}
-
-	.am-hint {
-		margin-top: 10px;
-		font-size: 12.5px;
 		color: var(--muted);
+	}
+
+	.genre-pick .field {
+		width: auto;
+		min-width: 150px;
+		height: 34px;
+		padding: 0 10px;
+	}
+
+	.moods {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+
+	.mood {
+		flex: 1 1 150px;
+		max-width: 260px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 56px;
+		padding: 0 16px;
+		border-radius: 12px;
+		font-weight: 650;
+		font-size: 14.5px;
+		text-align: left;
+		color: #fff;
+		background: linear-gradient(135deg, hsl(var(--hue) 38% 34%), hsl(calc(var(--hue) + 30) 42% 22%));
+		transition: filter 0.15s, transform 0.1s;
+	}
+
+	.mood:hover:not(:disabled) {
+		filter: brightness(1.12);
+	}
+
+	.mood:active:not(:disabled) {
+		transform: scale(0.98);
+	}
+
+	.mood:disabled {
+		opacity: 0.7;
+	}
+
+	.mood .spinner {
+		width: 14px;
+		height: 14px;
 	}
 
 	.chip-btn {

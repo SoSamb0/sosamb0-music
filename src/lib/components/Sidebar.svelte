@@ -3,6 +3,7 @@
 	import { app, type Route } from '$lib/app.svelte';
 	import { SMART, type SmartKind } from '$lib/library.svelte';
 	import { menu, playlistPlayItems } from '$lib/menu.svelte';
+	import Cover from './Cover.svelte';
 	import Icon from './Icon.svelte';
 	import LogoMark from './LogoMark.svelte';
 
@@ -90,11 +91,13 @@
 		{/each}
 	</div>
 
+	<!-- Smart and own playlists scroll together, so a long list never squeezes either. -->
+	<div class="lists">
 	<div class="head"><span>{t('Умные плейлисты')}</span></div>
 	<div class="links">
 		{#each Object.entries(SMART) as [id, s] (id)}
-			<button class="link small" class:active={current.name === 'smart' && current.id === id} onclick={() => app.go({ name: 'smart', id: id as SmartKind })} title={s.hint}>
-				<Icon name={s.icon} size={16} />
+			<button class="link pl" class:active={current.name === 'smart' && current.id === id} onclick={() => app.go({ name: 'smart', id: id as SmartKind })} title={s.hint}>
+				<span class="thumb smart"><Icon name={s.icon} size={17} /></span>
 				<span class="ellipsis">{s.title}</span>
 			</button>
 		{/each}
@@ -110,16 +113,21 @@
 	<div class="playlists" hidden={folded}>
 		{#each app.playlists as p (p.id)}
 			<button
-				class="link small"
+				class="link pl"
 				class:active={current.name === 'playlist' && current.id === p.id}
 				onclick={() => app.go({ name: 'playlist', id: p.id })}
 				oncontextmenu={(e) => playlistMenu(e, p.id, p.name)}
 			>
-				<span class="ellipsis">{p.name}</span>
+				<span class="thumb"><Cover id={p.coverArt} size={96} icon="playlist" /></span>
+				<span class="pl-text">
+					<span class="ellipsis">{p.name}</span>
+					{#if p.songCount !== undefined}<small>{t('{songCount} тр.', { songCount: p.songCount })}</small>{/if}
+				</span>
 			</button>
 		{:else}
 			<p class="none faint">{t('Пока нет плейлистов')}</p>
 		{/each}
+	</div>
 	</div>
 
 	<button class="link bottom" class:active={current.name === 'settings'} onclick={() => app.go({ name: 'settings' })}>
@@ -190,10 +198,41 @@
 		color: var(--accent);
 	}
 
-	.link.small {
-		height: 32px;
-		font-weight: 450;
+	/* Playlists, smart and your own: a picture and a name, big enough to tell apart at a glance. */
+	.link.pl {
+		height: 44px;
+		gap: 10px;
+		padding: 0 8px;
+		font-weight: 500;
 		font-size: 13.5px;
+	}
+
+	.thumb {
+		flex: none;
+		width: 32px;
+		height: 32px;
+		border-radius: 6px;
+		overflow: hidden;
+		background: var(--surface);
+	}
+
+	.thumb.smart {
+		display: grid;
+		place-items: center;
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+
+	.pl-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		line-height: 1.25;
+	}
+
+	.pl-text small {
+		font-size: 11.5px;
+		color: var(--faint);
 	}
 
 	.head {
@@ -245,10 +284,16 @@
 		height: 28px;
 	}
 
-	.playlists {
+	.lists {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		margin: 0 -4px;
+		padding: 0 4px;
+		scrollbar-width: thin;
+	}
+
+	.playlists {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;

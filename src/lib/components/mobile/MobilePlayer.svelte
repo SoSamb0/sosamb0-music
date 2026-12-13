@@ -19,6 +19,15 @@
 	const bg = $derived(settings.data.look.npBackground);
 	const sleeping = $derived(player.sleepUntil !== null || player.sleepAfterTrack);
 
+	// Things used now and then share one button (as on the desktop bar).
+	function more(e: MouseEvent) {
+		menu.open(e, [
+			{ label: t('Звук и эквалайзер'), icon: 'sliders', action: () => (app.soundOpen = true) },
+			{ label: player.castTarget ? t('Играет на «{name}»', { name: player.castTarget.name }) : t('Где играть'), icon: 'cast', action: () => castMenu(e) },
+			{ label: sleeping ? t('Таймер сна включён') : t('Таймер сна'), icon: 'moon', action: () => openSleepMenu(e) }
+		]);
+	}
+
 	/** What fills the middle: the cover, the lyrics or the queue (app.panel). */
 	const view = $derived(app.panel ?? 'cover');
 
@@ -141,13 +150,9 @@
 
 	<div class="tools">
 		<button class="icon-btn" class:on={view === 'lyrics'} onclick={() => show('lyrics')} aria-label={t('Текст песни')}><Icon name="lyrics" size={22} /></button>
-		<button class="icon-btn" class:on={settings.data.dsp.enabled} onclick={() => (app.soundOpen = true)} aria-label={t('Звук и эквалайзер')}>
-			<Icon name="sliders" size={22} />
-		</button>
-		<button class="icon-btn" class:on={!!player.castTarget} onclick={castMenu} aria-label={t('Где играть')}><Icon name="cast" size={22} /></button>
-		<button class="icon-btn" class:on={sleeping} onclick={openSleepMenu} aria-label={t('Таймер сна')}><Icon name="moon" size={22} /></button>
 		<button class="icon-btn" onclick={() => song && player.radio(song)} disabled={!song || !!song.radioUrl} aria-label={t('Радио по треку')}><Icon name="radio" size={22} /></button>
 		<button class="icon-btn" class:on={view === 'queue'} onclick={() => show('queue')} aria-label={t('Очередь')}><Icon name="queue" size={22} /></button>
+		<button class="icon-btn" class:on={!!player.castTarget || sleeping} onclick={more} aria-label={t('Ещё: звук, где играть, таймер сна')}><Icon name="more" size={22} /></button>
 	</div>
 </div>
 
